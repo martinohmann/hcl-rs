@@ -316,6 +316,7 @@ fn indented_heredoc_roundtrip() {
         "x = <<-EOT\n  ${true ?\n1 : 2}\n  EOT\n",
         "x = <<-EOT\n  ${<<EOT\nfoo\nEOT\n}\n  EOT\n",
         "x = <<-EOT\n  a\n    ${<<-EOT\n    foo\n    EOT\n}\n  EOT\n",
+        "x = <<-EOT\n  a %{if true ==\n  true}yes%{endif}\n  b\n  EOT\n",
         // Directive bodies.
         "x = <<-EOT\n  %{for v in [1]}\n  ${v}\n  %{endfor}\n  EOT\n",
         "x = <<-EOT\n  %{for v in [1]~}\n  ${v}\n  %{endfor}\n  EOT\n",
