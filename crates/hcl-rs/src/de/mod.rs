@@ -23,7 +23,7 @@ impl Deserializer {
     ///
     /// # Errors
     ///
-    /// An [`Error`][Error] is returned when the input is not valid HCL.
+    /// An [`Error`] is returned when the input is not valid HCL.
     ///
     /// [Error]: ../error/enum.Error.html
     pub fn from_str(input: &str) -> Result<Self> {
