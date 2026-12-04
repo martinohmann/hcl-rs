@@ -28,12 +28,12 @@ all-features = true
 [features]
 default = ["std"]
 std = ["serde?/std"]
-perf = ["std", "dep:kstring"]
-serde = ["dep:serde", "kstring?/serde"]
+perf = ["std", "dep:compact_str"]
+serde = ["dep:serde", "compact_str?/serde"]
 
 [dependencies]
+compact_str = { version = "0.10.0", default-features = false, optional = true }
 itoa = "1.0.14"
-kstring = { version = "2.0.2", features = ["max_inline"], optional = true }
 serde = { version = "1.0.217", default-features = false, features = ["alloc", "derive"], optional = true }
 unicode-ident = "1.0.14"
 ryu = "1.0.18"
