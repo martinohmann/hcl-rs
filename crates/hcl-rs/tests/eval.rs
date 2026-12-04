@@ -446,6 +446,53 @@ fn eval_template() {
 }
 
 #[test]
+fn eval_indented_heredoc() {
+    // The expected values were produced by Terraform.
+    let tests = [
+        ("x = <<-EOT\n  ${true ?\n  1 : 2}\n  EOT\n", "1\n"),
+        ("x = <<-EOT\n  ${<<EOT\nfoo\nEOT\n}\n  EOT\n", "foo\n\n"),
+        (
+            "x = <<-EOT\n  a\n    ${<<-EOT\n    foo\n    EOT\n}\n  EOT\n",
+            "a\n  foo\n\n",
+        ),
+        (
+            "x = <<-EOT\n  %{for v in [1]}\n  ${v}\n  %{endfor}\n  EOT\n",
+            "\n1\n\n",
+        ),
+        (
+            "x = <<-EOT\n  %{if true}\n  yes\n  %{else}\n  no\n  %{endif}\n  EOT\n",
+            "\nyes\n\n",
+        ),
+        (
+            "x = <<-EOT\n    %{if true}\n  yes\n  %{endif}\n  EOT\n",
+            "  \nyes\n\n",
+        ),
+        (
+            "x = <<-EOT\n  %{if true}\n${1}\n  %{endif}\n  EOT\n",
+            "  \n1\n  \n",
+        ),
+        ("x = <<-EOT\nfoo\nEOT\n", "foo\n"),
+        ("x = <<-EOT\n${1}\nEOT\n", "1\n"),
+        ("x = <<-EOT\n  foo\n\n  bar\n  EOT\n", "foo\n\nbar\n"),
+        (
+            "x = <<-EOT\n    foo\n  \n    bar\n  EOT\n",
+            "foo\n  \nbar\n",
+        ),
+    ];
+
+    let failures: Vec<_> = tests
+        .into_iter()
+        .filter_map(|(input, expected)| {
+            let value: Value = hcl::eval::from_str(input, &Context::new()).unwrap();
+            let expected = hcl::value!({ x = (expected) });
+            (value != expected).then(|| format!("{input:?}: expected {expected:?}, got {value:?}"))
+        })
+        .collect();
+
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+#[test]
 fn expr_error_context() {
     let input = indoc! {r#"
         block {
