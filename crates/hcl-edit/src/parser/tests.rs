@@ -61,6 +61,24 @@ fn neg_number_expr() {
 }
 
 #[test]
+fn neg_number_with_newline_within_brackets() {
+    for input in ["[-\n7]", "[- # comment\n7]", "f(-\r\n7)"] {
+        let parsed = parse_complete(input, expr).unwrap();
+        let num = match &parsed {
+            Expression::Array(array) => array.iter().next(),
+            Expression::FuncCall(call) => call.args.iter().next(),
+            _ => None,
+        };
+        assert_eq!(
+            num.and_then(Expression::as_number),
+            Some(&Number::from(-7)),
+            "expected negative number literal for `{input:?}`, got {parsed:?}"
+        );
+        assert_roundtrip!(input, expr);
+    }
+}
+
+#[test]
 fn large_number_expr() {
     let parsed = parse_complete("18446744073709551616", expr).unwrap();
     let expected = Expression::Number(Formatted::new(

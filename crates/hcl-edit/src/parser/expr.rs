@@ -238,7 +238,7 @@ fn neg_number<'i>(
     state: &RefCell<ExprParseState>,
 ) -> impl ModalParser<Input<'i>, (), ContextError> + '_ {
     move |input: &mut Input<'i>| {
-        preceded(('-', sp), num)
+        preceded(('-', ws_or_sp(state)), num)
             .with_taken()
             .map(|(num, repr)| {
                 let mut num = Formatted::new(-num);

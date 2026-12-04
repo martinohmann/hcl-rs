@@ -362,6 +362,12 @@ fn issue_580() {
         })
     );
 
+    // A negative number spanning multiple lines is still a number literal.
+    assert_eq!(
+        hcl::from_str::<Value>("a = [-\n7]\n").unwrap(),
+        hcl::value!({ a = [(-7)] })
+    );
+
     assert!(hcl::from_str::<Value>("a = abs(1) +\n7\n").is_err());
     assert!(hcl::from_str::<Value>("a = abs(1) + -\n7\n").is_err());
 }
