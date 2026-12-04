@@ -289,6 +289,26 @@ fn roundtrip_template() {
 }
 
 #[test]
+fn newlines_within_template_directives() {
+    let inputs = [
+        "x = \"%{if !\ntrue}a%{endif}\"\n",
+        "x = \"%{if !\ntrue ~}a%{~ endif}\"\n",
+        "x = \"%{if true ==\ntrue}a%{endif}\"\n",
+        "x = \"%{if true ?\nfalse :\ntrue}a%{endif}\"\n",
+        "x = \"%{if true &&\n false ~}a%{~ endif}\"\n",
+        "x = \"%{for v in true ?\n[1] : []}${v}%{endfor}\"\n",
+        "x = \"%{for k, v in {a = 1} ==\n{} ? {} : {a = 1}}${k}%{endfor}\"\n",
+        "x = <<EOT\n%{if 1 <\n2}a%{endif}\nEOT\n",
+        "x = <<EOT\n%{if !\ntrue}a%{endif}\nEOT\n",
+        "x = <<EOT\n%{for v in true ?\n[1] : []~}\n${v}\n%{endfor}\nEOT\n",
+    ];
+
+    for input in inputs {
+        assert_roundtrip!(input, body);
+    }
+}
+
+#[test]
 fn heredoc_prefix_delimiter() {
     // Empty heredoc (non-indented) followed by heredoc with prefix-sharing delimiter.
     let input = "a = <<EOF\nEOF\nb = <<EOFTF\ncontent\nEOFTF\n";
