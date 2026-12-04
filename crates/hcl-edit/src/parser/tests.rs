@@ -191,6 +191,13 @@ fn roundtrip_expr() {
         "(1 # comment\n + 2)",
         "[1 +\n 2]",
         "1 + 2  *  3",
+        "(-\n7)",
+        "[!\r\ntrue]",
+        "(- # comment\n7)",
+        "(- /* comment */\n7)",
+        "foo(-\n bar)",
+        "{for k, v in foo : k => -\n v}",
+        "[for v in -\n foo : v if !\n v]",
     ];
 
     for input in inputs {

@@ -336,3 +336,32 @@ fn issue_567() {
         assert_eq!(parsed, body);
     }
 }
+
+// https://github.com/martinohmann/hcl-rs/issues/580
+#[test]
+fn issue_580() {
+    let input = indoc! {r#"
+        a = (-
+        7)
+        b = (!
+        true)
+        c = [-
+        7]
+        d = {for k, v in {x = 1} : k => -
+        v}
+    "#};
+
+    let value: Value = hcl::eval::from_str(input, &Context::new()).unwrap();
+    assert_eq!(
+        value,
+        hcl::value!({
+            a = (-7),
+            b = false,
+            c = [(-7)],
+            d = { x = (-1) }
+        })
+    );
+
+    assert!(hcl::from_str::<Value>("a = abs(1) +\n7\n").is_err());
+    assert!(hcl::from_str::<Value>("a = abs(1) + -\n7\n").is_err());
+}

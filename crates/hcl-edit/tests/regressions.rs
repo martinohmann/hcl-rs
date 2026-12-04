@@ -407,3 +407,67 @@ fn issue_567() {
         "{  \"for\" /* c */ = 1,}"
     );
 }
+
+// https://github.com/martinohmann/hcl-rs/issues/580
+#[test]
+fn issue_580() {
+    // Newlines are ignored anywhere within parentheses, brackets and `for` expressions.
+    let valid = [
+        "x = (-\n7)\n",
+        "x = (!\ntrue)\n",
+        "x = [-\n7]\n",
+        "x = [!\ntrue]\n",
+        "x = ((-\n1))\n",
+        "x = [-\n-\n7]\n",
+        "x = (- # comment\n7)\n",
+        "x = (- /* comment */\n7)\n",
+        "x = abs(-\n7)\n",
+        "x = \"${-\n1}\"\n",
+        "x = (1 +\n7)\n",
+        "x = (\n-7)\n",
+        "x = [{a = 1} ==\n{}]\n",
+        "x = {for k, v in {a = 1} : k => -\nv}\n",
+        "x = {for k, v in {a = 1} : -\nk => v}\n",
+        "x = {for k, v in {a = 1} : k => v +\n1}\n",
+        "x = [for v in [1] : v if !\n(v == 0)]\n",
+        "x = [for v in length([1]) > 0 ?\n [1] : [] : v]\n",
+        "x = [for v in concat([1]) ==\n[] ? [] : [1] : v]\n",
+        "x = [for v in -\n1 : v]\n",
+    ];
+
+    // Newlines are significant outside of brackets, even if the expression contains some.
+    let invalid = [
+        "x = -\n7\n",
+        "x = {a = -\n1}\n",
+        "x = (1) +\n2\n",
+        "x = [0][0] +\n1\n",
+        "x = abs(1) +\n7\n",
+        "x = [1] ==\n[1]\n",
+        "x = abs(1) + -\n7\n",
+        "x = [1] == -\n[1]\n",
+        "x = [0][0] + -\n7\n",
+        "x = [true][0] && !\ntrue\n",
+        "x = tobool(true) && !\ntrue\n",
+        "x = [1] ?\n1 : 2\n",
+        "x = [for v in [1] : v] ==\n[]\n",
+        "x = {for k, v in {a = 1} : k => v}[\"a\"] +\n1\n",
+        "x = {a = abs(1) +\n2}\n",
+        "x = abs(1)\n.a\n",
+        "x = provider::terraform::encode_tfvars({}) ==\n\"\"\n",
+    ];
+
+    let rejected: Vec<_> = valid
+        .into_iter()
+        .filter(|input| input.parse::<Body>().is_err())
+        .collect();
+    let accepted: Vec<_> = invalid
+        .into_iter()
+        .filter(|input| input.parse::<Body>().is_ok())
+        .collect();
+
+    assert!(rejected.is_empty(), "valid inputs rejected: {rejected:#?}");
+    assert!(
+        accepted.is_empty(),
+        "invalid inputs accepted: {accepted:#?}"
+    );
+}
