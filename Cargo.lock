@@ -432,7 +432,7 @@ checksum = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
 
 [[package]]
 name = "hcl-edit"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "fnv",
  "hcl-primitives",
@@ -446,7 +446,7 @@ dependencies = [
 
 [[package]]
 name = "hcl-primitives"
-version = "0.1.13"
+version = "0.2.0"
 dependencies = [
  "compact_str",
  "itoa",
@@ -457,7 +457,7 @@ dependencies = [
 
 [[package]]
 name = "hcl-rs"
-version = "0.20.0"
+version = "0.20.1"
 dependencies = [
  "hcl-edit",
  "hcl-primitives",
@@ -473,7 +473,7 @@ dependencies = [
 
 [[package]]
 name = "hcl2json"
-version = "0.1.23"
+version = "0.1.24"
 dependencies = [
  "anyhow",
  "assert_cmd",

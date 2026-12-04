@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.10.1](https://github.com/martinohmann/hcl-rs/compare/hcl-edit-v0.10.0...hcl-edit-v0.10.1) - 2026-12-04
+
+### Fixed
+
+- *(hcl-edit)* allow newlines within template directive expressions ([#589](https://github.com/martinohmann/hcl-rs/pull/589))
+- *(hcl-edit)* allow newlines after unary operators within brackets ([#587](https://github.com/martinohmann/hcl-rs/pull/587))
+- *(hcl-edit)* preserve whitespace around binary operators ([#588](https://github.com/martinohmann/hcl-rs/pull/588))
+- *(deps)* update rust crate vecmap-rs to 0.3 ([#577](https://github.com/martinohmann/hcl-rs/pull/577))
+
 ## [0.10.0](https://github.com/martinohmann/hcl-rs/compare/hcl-edit-v0.9.9...hcl-edit-v0.10.0) - 2026-10-29
 
 ### Fixed

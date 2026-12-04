@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.2.0](https://github.com/martinohmann/hcl-rs/compare/hcl-primitives-v0.1.13...hcl-primitives-v0.2.0) - 2026-12-04
+
+### Added
+
+- *(primitives)* support no_std builds, including with the perf feature ([#586](https://github.com/martinohmann/hcl-rs/pull/586))
+
+### Fixed
+
+- *(deps)* replace deprecated kstring with compact_str ([#585](https://github.com/martinohmann/hcl-rs/pull/585))
+
 ## [0.1.13](https://github.com/martinohmann/hcl-rs/compare/hcl-primitives-v0.1.12...hcl-primitives-v0.1.13) - 2026-10-29
 
 ### Fixed
