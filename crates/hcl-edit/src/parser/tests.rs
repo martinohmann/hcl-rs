@@ -309,6 +309,49 @@ fn newlines_within_template_directives() {
 }
 
 #[test]
+fn indented_heredoc_roundtrip() {
+    let inputs = [
+        // Newlines within expressions.
+        "x = <<-EOT\n  ${true ?\n  1 : 2}\n  EOT\n",
+        "x = <<-EOT\n  ${true ?\n1 : 2}\n  EOT\n",
+        "x = <<-EOT\n  ${<<EOT\nfoo\nEOT\n}\n  EOT\n",
+        "x = <<-EOT\n  a\n    ${<<-EOT\n    foo\n    EOT\n}\n  EOT\n",
+        "x = <<-EOT\n  a %{if true ==\n  true}yes%{endif}\n  b\n  EOT\n",
+        // Directive bodies.
+        "x = <<-EOT\n  %{for v in [1]}\n  ${v}\n  %{endfor}\n  EOT\n",
+        "x = <<-EOT\n  %{for v in [1]~}\n  ${v}\n  %{endfor}\n  EOT\n",
+        "x = <<-EOT\n  %{if true}\n  yes\n  %{else}\n  no\n  %{endif}\n  EOT\n",
+        "x = <<-EOT\n    %{if true}\n  yes\n  %{endif}\n  EOT\n",
+        // Nothing to strip.
+        "x = <<-EOT\nfoo\nEOT\n",
+        "x = <<-EOT\n${1}\nEOT\n",
+        "x = <<-EOT\n  %{if true}\n${1}\n  %{endif}\n  EOT\n",
+        // Empty and whitespace-only lines.
+        "x = <<-EOT\n  foo\n\n  bar\n  EOT\n",
+        "x = <<-EOT\n    foo\n  \n    bar\n  EOT\n",
+    ];
+
+    for input in inputs {
+        assert_roundtrip!(input, body);
+    }
+}
+
+#[test]
+fn indented_heredoc_without_indent() {
+    for input in ["<<-EOT\nfoo\nEOT", "<<-EOT\n${foo}\nEOT"] {
+        let parsed = parse_complete(input, expr).unwrap();
+        let Expression::HeredocTemplate(heredoc) = parsed else {
+            panic!("expected heredoc for `{input:?}`, got {parsed:?}");
+        };
+        assert_eq!(
+            heredoc.indent(),
+            Some(0),
+            "unexpected indent for `{input:?}`"
+        );
+    }
+}
+
+#[test]
 fn heredoc_prefix_delimiter() {
     // Empty heredoc (non-indented) followed by heredoc with prefix-sharing delimiter.
     let input = "a = <<EOF\nEOF\nb = <<EOFTF\ncontent\nEOFTF\n";
