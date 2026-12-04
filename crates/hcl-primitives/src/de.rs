@@ -18,7 +18,7 @@ impl<T> FromStrVisitor<T> {
 
 impl<T> de::Visitor<'_> for FromStrVisitor<T>
 where
-    T: std::str::FromStr,
+    T: core::str::FromStr,
     T::Err: fmt::Display,
 {
     type Value = T;

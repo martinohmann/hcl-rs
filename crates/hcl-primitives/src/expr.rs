@@ -1,6 +1,8 @@
 //! Primitives for the HCL expression sub-language.
 
 use crate::Error;
+#[cfg(not(feature = "std"))]
+use alloc::format;
 use core::fmt;
 use core::str::FromStr;
 

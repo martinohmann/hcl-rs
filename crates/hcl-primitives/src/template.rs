@@ -1,6 +1,8 @@
 //! Primitives for the HCL template sub-language.
 
 use alloc::borrow::Cow;
+#[cfg(not(feature = "std"))]
+use alloc::string::String;
 
 /// Controls the whitespace strip behaviour for template interpolations and directives on adjacent
 /// string literals.
