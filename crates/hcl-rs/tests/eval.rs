@@ -401,6 +401,14 @@ fn eval_indented_heredoc() {
             "a\n  foo\n\n",
         ),
         (
+            "x = <<-EOT\n  a %{if true ==\n  true}yes%{endif}\n  b\n  EOT\n",
+            "a yes\nb\n",
+        ),
+        (
+            "x = <<-EOT\n  %{if !\ntrue}no%{else}\n  yes\n  %{endif}\n  EOT\n",
+            "\nyes\n\n",
+        ),
+        (
             "x = <<-EOT\n  %{for v in [1]}\n  ${v}\n  %{endfor}\n  EOT\n",
             "\n1\n\n",
         ),
