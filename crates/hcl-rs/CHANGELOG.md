@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.20.1](https://github.com/martinohmann/hcl-rs/compare/hcl-rs-v0.20.0...hcl-rs-v0.20.1) - 2026-12-04
+
+### Fixed
+
+- *(hcl-edit)* allow newlines after unary operators within brackets ([#587](https://github.com/martinohmann/hcl-rs/pull/587))
+- *(docs)* address warning
+- *(deps)* update rust crate vecmap-rs to 0.3 ([#577](https://github.com/martinohmann/hcl-rs/pull/577))
+
 ## [0.20.0](https://github.com/martinohmann/hcl-rs/compare/hcl-rs-v0.19.10...hcl-rs-v0.20.0) - 2026-10-29
 
 ### Fixed
