@@ -186,6 +186,11 @@ fn roundtrip_expr() {
         "foo(bar...)",
         "foo(bar,)",
         "foo( )",
+        "1  +   2",
+        "a /* comment */ == b",
+        "(1 # comment\n + 2)",
+        "[1 +\n 2]",
+        "1 + 2  *  3",
     ];
 
     for input in inputs {
@@ -223,6 +228,7 @@ fn roundtrip_body() {
         "ami = \"ami-5f6495430e7781fe5\" /* Ubuntu 20.04 LTS */\n",
         "a = 1 + 2 - 3 * 4 / 5 // comment\n",
         "c = 1 + 2 - 3 * 4 / 5 /* block comment */\n",
+        "d = [1  +\n  2 /* comment */ * 3]\n",
         "array =   [1, 2, 3]\n",
         "block {}\n\n// trailing body comment",
     ];
