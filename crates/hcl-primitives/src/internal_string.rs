@@ -9,7 +9,7 @@ use core::fmt;
 use core::ops::Deref;
 
 #[cfg(feature = "perf")]
-type Inner = kstring::KString;
+type Inner = compact_str::CompactString;
 #[cfg(not(feature = "perf"))]
 type Inner = String;
 
@@ -24,7 +24,7 @@ impl InternalString {
     #[must_use]
     pub const fn new() -> Self {
         #[cfg(feature = "perf")]
-        let inner = kstring::KString::EMPTY;
+        let inner = compact_str::CompactString::const_new("");
         #[cfg(not(feature = "perf"))]
         let inner = String::new();
 
@@ -48,7 +48,7 @@ impl InternalString {
     #[must_use]
     pub fn into_cow_str(self) -> Cow<'static, str> {
         #[cfg(feature = "perf")]
-        let cow = self.0.into_cow_str();
+        let cow = Cow::Owned(self.0.into_string());
         #[cfg(not(feature = "perf"))]
         let cow = self.0.into();
 
@@ -95,7 +95,7 @@ impl From<&str> for InternalString {
     #[inline]
     fn from(s: &str) -> Self {
         #[cfg(feature = "perf")]
-        let inner = kstring::KString::from_ref(s);
+        let inner = compact_str::CompactString::from(s);
         #[cfg(not(feature = "perf"))]
         let inner = String::from(s);
 
@@ -107,7 +107,7 @@ impl From<String> for InternalString {
     #[inline]
     fn from(s: String) -> Self {
         #[cfg(feature = "perf")]
-        let inner = kstring::KString::from_string(s);
+        let inner = compact_str::CompactString::from(s);
         #[cfg(not(feature = "perf"))]
         let inner = s;
 
