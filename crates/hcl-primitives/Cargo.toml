@@ -28,7 +28,7 @@ all-features = true
 [features]
 default = ["std"]
 std = ["serde?/std"]
-perf = ["std", "dep:compact_str"]
+perf = ["dep:compact_str"]
 serde = ["dep:serde", "compact_str?/serde"]
 
 [dependencies]

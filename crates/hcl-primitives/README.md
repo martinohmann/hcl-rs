@@ -18,8 +18,7 @@ The following features are available:
 
 * `perf`: enables parser performance optimizations such as inlining of small
   strings on the stack. This feature is disabled by default. Enabling it will
-  pull in `compact_str` as a dependency. The `perf` feature depends on the `std`
-  feature and enables it automatically.
+  pull in `compact_str` as a dependency.
 * `serde`: Provides [`Serialize`](https://docs.rs/serde/latest/serde/ser/trait.Serialize.html)
   and [`Deserialize`](https://docs.rs/serde/latest/serde/de/trait.Deserialize.html)
   implementations for various types within this crate. This feature is disabled
