@@ -410,8 +410,8 @@ impl Evaluate for BinaryOp {
         let rhs = self.rhs_expr.evaluate(ctx)?;
 
         let value = match (lhs, self.operator, rhs) {
-            (lhs, Eq, rhs) => Bool(lhs == rhs),
-            (lhs, NotEq, rhs) => Bool(lhs != rhs),
+            (lhs, Eq, rhs) => Bool(expr::values_equal(&lhs, &rhs)),
+            (lhs, NotEq, rhs) => Bool(!expr::values_equal(&lhs, &rhs)),
             (Bool(lhs), And, Bool(rhs)) => Bool(lhs && rhs),
             (Bool(lhs), Or, Bool(rhs)) => Bool(lhs || rhs),
             (Number(lhs), LessEq, Number(rhs)) => Bool(lhs <= rhs),

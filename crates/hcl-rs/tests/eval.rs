@@ -59,6 +59,61 @@ fn eval_chained_comparisons() {
 }
 
 #[test]
+fn eval_string_equality_uses_nfc() {
+    use BinaryOperator::*;
+
+    // "año" spelled with a combining tilde and with the precomposed letter. The HCL spec defines
+    // string equality on the NFC normalization of both strings.
+    let decomposed = "an\u{303}o";
+    let precomposed = "a\u{f1}o";
+
+    assert_eval(
+        BinaryOp::new(decomposed, Eq, precomposed),
+        Value::from(true),
+    );
+    assert_eval(
+        BinaryOp::new(precomposed, Eq, decomposed),
+        Value::from(true),
+    );
+    assert_eval(
+        BinaryOp::new(decomposed, NotEq, precomposed),
+        Value::from(false),
+    );
+    assert_eval(BinaryOp::new(decomposed, Eq, "ano"), Value::from(false));
+    assert_eval(
+        BinaryOp::new(
+            Expression::from_iter([decomposed]),
+            Eq,
+            Expression::from_iter([precomposed]),
+        ),
+        Value::from(true),
+    );
+
+    let parse = |input: String| input.parse::<Expression>().unwrap();
+
+    assert_eval(
+        parse(format!("{{\"{decomposed}\" = 1}}[\"{precomposed}\"]")),
+        Value::from(1),
+    );
+    assert_eval(
+        parse(format!("{{\"{precomposed}\" = 1}}[\"{decomposed}\"]")),
+        Value::from(1),
+    );
+    assert_eval(
+        parse(format!(
+            "{{k = \"{decomposed}\"}} == {{k = \"{precomposed}\"}}"
+        )),
+        Value::from(true),
+    );
+    assert_eval(
+        parse(format!(
+            "{{\"{decomposed}\" = 1}} == {{\"{precomposed}\" = 1}}"
+        )),
+        Value::from(true),
+    );
+}
+
+#[test]
 fn eval_conditional() {
     assert_eval(Conditional::new(true, "yes", "no"), Value::from("yes"));
     assert_eval(Conditional::new(false, "yes", "no"), Value::from("no"));
