@@ -39,6 +39,7 @@ itoa = "1.0.14"
 hcl-edit = { version = "0.10.1", path = "../hcl-edit" }
 hcl-primitives = { version = "0.2.0", path = "../hcl-primitives", features = ["serde"] }
 serde = { version = "1.0.217", features = ["derive"] }
+unicode-normalization = "0.1.24"
 vecmap-rs = { version = "0.3", features = ["serde"] }
 
 [dev-dependencies]

@@ -1,5 +1,6 @@
 use super::*;
 use std::collections::VecDeque;
+use unicode_normalization::UnicodeNormalization;
 
 pub(super) fn evaluate_bool(expr: &Expression, ctx: &Context) -> EvalResult<bool> {
     match expr.evaluate(ctx)? {
@@ -113,8 +114,41 @@ fn evaluate_object_value(mut value: Value, key: &str, ctx: &Context) -> EvalResu
     match value.as_object_mut() {
         Some(object) => object
             .swap_remove(key)
+            .or_else(|| {
+                // Keys that are only spelled differently in terms of Unicode normalization are
+                // the same key.
+                let index = object.keys().position(|k| strings_equal(k, key))?;
+                object.swap_remove_index(index).map(|(_, value)| value)
+            })
             .ok_or_else(|| ctx.error(ErrorKind::NoSuchKey(key.to_string()))),
         None => Err(ctx.error(Error::unexpected(value, "an object"))),
+    }
+}
+
+/// Compares two strings as defined by the HCL spec: two strings are equal if the NFC
+/// normalization of each string produces two identical sequences of characters.
+fn strings_equal(lhs: &str, rhs: &str) -> bool {
+    lhs == rhs || lhs.nfc().eq(rhs.nfc())
+}
+
+/// Compares two values like `==` does, but compares strings, including object keys, by their
+/// NFC normalization.
+pub(super) fn values_equal(lhs: &Value, rhs: &Value) -> bool {
+    match (lhs, rhs) {
+        (Value::String(lhs), Value::String(rhs)) => strings_equal(lhs, rhs),
+        (Value::Array(lhs), Value::Array(rhs)) => {
+            lhs.len() == rhs.len() && lhs.iter().zip(rhs).all(|(l, r)| values_equal(l, r))
+        }
+        (Value::Object(lhs), Value::Object(rhs)) => {
+            lhs.len() == rhs.len()
+                && lhs.iter().all(|(key, l)| match rhs.get(key) {
+                    Some(r) => values_equal(l, r),
+                    None => rhs
+                        .iter()
+                        .any(|(k, r)| strings_equal(key, k) && values_equal(l, r)),
+                })
+        }
+        (lhs, rhs) => lhs == rhs,
     }
 }
 
