@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.20.2](https://github.com/martinohmann/hcl-rs/compare/hcl-rs-v0.20.1...hcl-rs-v0.20.2) - 2026-12-07
+
+### Fixed
+
+- *(eval)* compare strings by their NFC normalization ([#596](https://github.com/martinohmann/hcl-rs/pull/596))
+
 ## [0.20.1](https://github.com/martinohmann/hcl-rs/compare/hcl-rs-v0.20.0...hcl-rs-v0.20.1) - 2026-12-04
 
 ### Fixed
