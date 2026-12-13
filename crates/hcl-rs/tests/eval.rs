@@ -446,6 +446,23 @@ fn eval_template() {
 }
 
 #[test]
+fn eval_string_template_directive_escapes() {
+    let tests = [
+        (r#"x = "a\n%{if true}b\n%{endif}""#, "a\nb\n"),
+        (r#"x = "%{if true}a\"b%{endif}""#, "a\"b"),
+        (r#"x = "%{if true}a\\b%{endif}""#, "a\\b"),
+        (r#"x = "%{if true}é%{endif}""#, "\u{e9}"),
+        (r#"x = "%{if false}a%{else}\t%{endif}""#, "\t"),
+        (r#"x = "%{for v in [1, 2]}\"${v}\"%{endfor}""#, "\"1\"\"2\""),
+    ];
+
+    for (input, expected) in tests {
+        let value: Value = hcl::eval::from_str(input, &Context::new()).unwrap();
+        assert_eq!(value, Value::from_iter([("x", expected)]), "{input}");
+    }
+}
+
+#[test]
 fn expr_error_context() {
     let input = indoc! {r#"
         block {
