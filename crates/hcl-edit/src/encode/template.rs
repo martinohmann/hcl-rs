@@ -36,7 +36,7 @@ impl Encode for HeredocTemplate {
             buf.write_char('-')?;
         }
 
-        writeln!(buf, "{}", self.delimiter.as_str())?;
+        write!(buf, "{}{}", self.delimiter.as_str(), self.line_ending())?;
 
         match self.indent() {
             Some(n) => {
