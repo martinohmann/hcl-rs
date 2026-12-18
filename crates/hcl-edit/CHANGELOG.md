@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.10.2](https://github.com/martinohmann/hcl-rs/compare/hcl-edit-v0.10.1...hcl-edit-v0.10.2) - 2026-12-18
+
+### Fixed
+
+- *(hcl-edit)* round-trip indented heredocs and match Terraform's dedent ([#590](https://github.com/martinohmann/hcl-rs/pull/590))
+
 ## [0.10.1](https://github.com/martinohmann/hcl-rs/compare/hcl-edit-v0.10.0...hcl-edit-v0.10.1) - 2026-12-04
 
 ### Fixed
