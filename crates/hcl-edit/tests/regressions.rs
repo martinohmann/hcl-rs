@@ -471,3 +471,28 @@ fn issue_580() {
         "invalid inputs accepted: {accepted:#?}"
     );
 }
+
+#[test]
+fn issue_593() {
+    let body_inputs = [
+        "x = <<EOT\r\nfoo\r\nEOT\n",
+        "x = <<EOT\r\nfoo ${bar}\r\n%{if cond}baz%{endif}\r\nEOT\n",
+    ];
+
+    for input in body_inputs {
+        let body: Body = input.parse().unwrap();
+        assert_eq!(body.to_string(), input);
+    }
+
+    let expr_inputs = [
+        "<<EOT\r\nEOT",
+        "<<EOT\r\n  EOT",
+        "<<EOT\r\nfoo\r\nEOT",
+        "<<-EOT\r\n  foo\n  EOT",
+    ];
+
+    for input in expr_inputs {
+        let expr: Expression = input.parse().unwrap();
+        assert_eq!(expr.to_string(), input);
+    }
+}
