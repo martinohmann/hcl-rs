@@ -7,7 +7,6 @@ use crate::template::{
     ForTemplateExpr, HeredocTemplate, IfDirective, IfTemplateExpr, Interpolation, StringTemplate,
     Strip, Template,
 };
-use crate::util::indent_by;
 use hcl_primitives::template::escape_markers;
 use std::fmt::{self, Write};
 
@@ -39,13 +38,7 @@ impl Encode for HeredocTemplate {
         writeln!(buf, "{}", self.delimiter.as_str())?;
 
         match self.indent() {
-            Some(n) => {
-                let mut indent_buf = String::new();
-                let mut indent_state = EncodeState::new(&mut indent_buf);
-                self.template.encode(&mut indent_state)?;
-                let indented = indent_by(&indent_buf, n, false);
-                buf.write_str(&indented)?;
-            }
+            Some(indent) => buf.indented(indent, |buf| self.template.encode(buf))?,
             None => self.template.encode(buf)?,
         }
 
@@ -73,7 +66,7 @@ impl Encode for Element {
                 if buf.escape() {
                     encode_escaped(buf, &escaped)
                 } else {
-                    buf.write_str(&escaped)
+                    buf.write_template_literal(&escaped)
                 }
             }
             Element::Interpolation(interp) => interp.encode(buf),
@@ -181,16 +174,20 @@ fn encode_strip<F>(buf: &mut EncodeState, start_marker: &str, strip: Strip, f: F
 where
     F: FnOnce(&mut EncodeState) -> fmt::Result,
 {
-    buf.write_str(start_marker)?;
-    if strip.strip_start() {
-        buf.write_char('~')?;
-    }
+    buf.start_template_marker()?;
 
-    f(buf)?;
+    buf.unindented(|buf| {
+        buf.write_str(start_marker)?;
+        if strip.strip_start() {
+            buf.write_char('~')?;
+        }
 
-    if strip.strip_end() {
-        buf.write_char('~')?;
-    }
+        f(buf)?;
 
-    buf.write_char('}')
+        if strip.strip_end() {
+            buf.write_char('~')?;
+        }
+
+        buf.write_char('}')
+    })
 }

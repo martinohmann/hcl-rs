@@ -275,6 +275,15 @@ fn indented_heredoc() {
 }
 
 #[test]
+fn indented_heredoc_without_indent() {
+    let body: hcl::Body = hcl::from_str("x = <<-EOT\nfoo\nEOT\n").unwrap();
+    assert_eq!(
+        hcl::format::to_string(&body).unwrap(),
+        "x = <<-EOT\nfoo\nEOT\n"
+    );
+}
+
+#[test]
 fn traversal() {
     assert_format(
         Traversal::new(

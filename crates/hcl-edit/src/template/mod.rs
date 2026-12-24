@@ -5,7 +5,7 @@ mod tests;
 
 use crate::encode::{Encode, EncodeState};
 use crate::expr::Expression;
-use crate::util::{dedent_by, min_leading_whitespace};
+use crate::util::{is_blank_line, leading_whitespace};
 use crate::{parser, Decor, Decorate, Decorated, Ident, RawString, Spanned};
 use std::fmt;
 use std::ops::{Deref, DerefMut, Range};
@@ -205,10 +205,11 @@ impl HeredocTemplate {
     /// Dedent the heredoc template.
     ///
     /// This will set the heredoc's indent to the number of leading
-    /// spaces that were stripped off of template string literals, if any.
+    /// spaces that were stripped off of template string literals, which
+    /// is `0` if there was nothing to strip.
     pub fn dedent(&mut self) {
         let stripped_indent = self.template.dedent();
-        self.indent = stripped_indent;
+        self.indent = Some(stripped_indent);
     }
 
     pub(crate) fn despan(&mut self, input: &str) {
@@ -399,40 +400,100 @@ impl Template {
         }
     }
 
-    /// Dedents string literals in the template, returning the maximum indent that was stripped,
-    /// if any.
-    pub(crate) fn dedent(&mut self) -> Option<usize> {
+    /// Dedents string literals in the template, including those within directives, and returns
+    /// the indent that was stripped.
+    ///
+    /// The indent is the minimum number of leading whitespace characters of all lines which start
+    /// with a string literal, ignoring lines that only consist of whitespace. No indent can be
+    /// stripped if an interpolation or directive starts a line. Lines which start within an
+    /// interpolation or directive, e.g. because an expression spans multiple lines, are left
+    /// untouched.
+    pub(crate) fn dedent(&mut self) -> usize {
         let mut indent: Option<usize> = None;
-        let mut skip_first_line = false;
+        let mut line_start = true;
 
-        for element in &self.elements {
-            if let Element::Literal(literal) = element {
-                if let Some(leading_ws) = min_leading_whitespace(literal, skip_first_line) {
-                    indent = Some(indent.map_or(leading_ws, |indent| indent.min(leading_ws)));
-                }
-                skip_first_line = !literal.ends_with('\n');
-            } else if !skip_first_line {
-                // Directive or interpolation at line start always mean that no indent can be
-                // stripped.
-                return None;
-            }
-        }
+        visit_template_parts(&mut self.elements, &mut |part| match part {
+            TemplatePart::Literal(literal) => {
+                for line in literal.split_inclusive('\n') {
+                    if line_start && !is_blank_line(line) {
+                        let leading_ws = leading_whitespace(line);
+                        indent = Some(indent.map_or(leading_ws, |indent| indent.min(leading_ws)));
+                    }
 
-        if let Some(indent) = indent {
-            skip_first_line = false;
-
-            for element in &mut self.elements {
-                if let Element::Literal(literal) = element {
-                    let dedented = dedent_by(literal, indent, skip_first_line);
-                    *literal.as_mut() = dedented.into_owned();
-                    skip_first_line = !literal.ends_with('\n');
-                } else if !skip_first_line {
-                    skip_first_line = true;
+                    line_start = line.ends_with('\n');
                 }
             }
+            TemplatePart::Marker => {
+                if line_start {
+                    indent = Some(0);
+                }
+
+                line_start = false;
+            }
+        });
+
+        let indent = indent.unwrap_or(0);
+
+        if indent > 0 {
+            let mut line_start = true;
+
+            visit_template_parts(&mut self.elements, &mut |part| match part {
+                TemplatePart::Literal(literal) => {
+                    let mut dedented = String::with_capacity(literal.len());
+
+                    for line in literal.split_inclusive('\n') {
+                        if line_start && !is_blank_line(line) {
+                            dedented.extend(line.chars().skip(indent));
+                        } else {
+                            dedented.push_str(line);
+                        }
+
+                        line_start = line.ends_with('\n');
+                    }
+
+                    *literal = dedented;
+                }
+                TemplatePart::Marker => line_start = false,
+            });
         }
 
         indent
+    }
+}
+
+/// A part of a template as seen by [`visit_template_parts`].
+enum TemplatePart<'a> {
+    /// A string literal.
+    Literal(&'a mut String),
+    /// An interpolation or directive marker, e.g. `${ var }`, `%{ if cond }` or `%{ endfor }`.
+    Marker,
+}
+
+/// Calls `f` with each string literal and marker in template order, descending into directives.
+fn visit_template_parts(elements: &mut [Element], f: &mut dyn FnMut(TemplatePart)) {
+    for element in elements {
+        match element {
+            Element::Literal(literal) => f(TemplatePart::Literal(literal.as_mut())),
+            Element::Interpolation(_) => f(TemplatePart::Marker),
+            Element::Directive(directive) => match directive.as_mut() {
+                Directive::If(directive) => {
+                    f(TemplatePart::Marker);
+                    visit_template_parts(&mut directive.if_expr.template.elements, f);
+
+                    if let Some(else_expr) = &mut directive.else_expr {
+                        f(TemplatePart::Marker);
+                        visit_template_parts(&mut else_expr.template.elements, f);
+                    }
+
+                    f(TemplatePart::Marker);
+                }
+                Directive::For(directive) => {
+                    f(TemplatePart::Marker);
+                    visit_template_parts(&mut directive.for_expr.template.elements, f);
+                    f(TemplatePart::Marker);
+                }
+            },
+        }
     }
 }
 
