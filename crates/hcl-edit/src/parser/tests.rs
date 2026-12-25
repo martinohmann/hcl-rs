@@ -329,6 +329,9 @@ fn indented_heredoc_roundtrip() {
         // Empty and whitespace-only lines.
         "x = <<-EOT\n  foo\n\n  bar\n  EOT\n",
         "x = <<-EOT\n    foo\n  \n    bar\n  EOT\n",
+        // Indented with tabs.
+        "x = <<-EOT\n\t\tfoo\n\t\t  bar\n\tEOT\n",
+        "x = <<-EOT\n\t${1}\n\t%{if true}\n\t\tyes\n\t%{endif}\n\tEOT\n",
     ];
 
     for input in inputs {
