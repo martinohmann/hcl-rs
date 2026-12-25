@@ -38,7 +38,9 @@ impl Encode for HeredocTemplate {
         writeln!(buf, "{}", self.delimiter.as_str())?;
 
         match self.indent() {
-            Some(indent) => buf.indented(indent, |buf| self.template.encode(buf))?,
+            Some(indent) => {
+                buf.indented(indent, self.indent_char(), |buf| self.template.encode(buf))?;
+            }
             None => self.template.encode(buf)?,
         }
 

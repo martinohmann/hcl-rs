@@ -164,6 +164,7 @@ pub struct HeredocTemplate {
     pub template: Template,
 
     indent: Option<usize>,
+    indent_char: char,
     trailing: RawString,
     decor: Decor,
     span: Option<Range<usize>>,
@@ -176,6 +177,7 @@ impl HeredocTemplate {
             delimiter,
             template,
             indent: None,
+            indent_char: ' ',
             trailing: RawString::default(),
             decor: Decor::default(),
             span: None,
@@ -187,9 +189,14 @@ impl HeredocTemplate {
         self.indent
     }
 
+    pub(crate) fn indent_char(&self) -> char {
+        self.indent_char
+    }
+
     /// Set the heredoc's indent.
     pub fn set_indent(&mut self, indent: usize) {
         self.indent = Some(indent);
+        self.indent_char = ' ';
     }
 
     /// Return a reference to the raw trailing decor before the heredoc's closing delimiter.
@@ -205,11 +212,14 @@ impl HeredocTemplate {
     /// Dedent the heredoc template.
     ///
     /// This will set the heredoc's indent to the number of leading
-    /// spaces that were stripped off of template string literals, which
-    /// is `0` if there was nothing to strip.
+    /// whitespace characters that were stripped off of template string
+    /// literals, which is `0` if there was nothing to strip. If only tabs
+    /// were stripped, the indent is encoded with tabs again, otherwise
+    /// with spaces.
     pub fn dedent(&mut self) {
-        let stripped_indent = self.template.dedent();
+        let (stripped_indent, indent_char) = self.template.dedent();
         self.indent = Some(stripped_indent);
+        self.indent_char = indent_char;
     }
 
     pub(crate) fn despan(&mut self, input: &str) {
@@ -224,6 +234,7 @@ impl PartialEq for HeredocTemplate {
         self.delimiter == other.delimiter
             && self.template == other.template
             && self.indent == other.indent
+            && self.indent_char == other.indent_char
             && self.trailing == other.trailing
     }
 }
@@ -401,14 +412,15 @@ impl Template {
     }
 
     /// Dedents string literals in the template, including those within directives, and returns
-    /// the indent that was stripped.
+    /// the indent that was stripped together with the character it consisted of (`'\t'` if only
+    /// tabs were stripped, `' '` otherwise).
     ///
     /// The indent is the minimum number of leading whitespace characters of all lines which start
     /// with a string literal, ignoring lines that only consist of whitespace. No indent can be
     /// stripped if an interpolation or directive starts a line. Lines which start within an
     /// interpolation or directive, e.g. because an expression spans multiple lines, are left
     /// untouched.
-    pub(crate) fn dedent(&mut self) -> usize {
+    pub(crate) fn dedent(&mut self) -> (usize, char) {
         let mut indent: Option<usize> = None;
         let mut line_start = true;
 
@@ -433,6 +445,7 @@ impl Template {
         });
 
         let indent = indent.unwrap_or(0);
+        let mut only_tabs = indent > 0;
 
         if indent > 0 {
             let mut line_start = true;
@@ -443,6 +456,7 @@ impl Template {
 
                     for line in literal.split_inclusive('\n') {
                         if line_start && !is_blank_line(line) {
+                            only_tabs &= line.chars().take(indent).all(|ch| ch == '\t');
                             dedented.extend(line.chars().skip(indent));
                         } else {
                             dedented.push_str(line);
@@ -457,7 +471,7 @@ impl Template {
             });
         }
 
-        indent
+        (indent, if only_tabs { '\t' } else { ' ' })
     }
 }
 
