@@ -159,10 +159,14 @@ fn evaluate_collection(expr: &Expression, ctx: &Context) -> EvalResult<Vec<(Valu
             .enumerate()
             .map(|(index, value)| (Value::from(index), value))
             .collect()),
-        Value::Object(object) => Ok(object
-            .into_iter()
-            .map(|(key, value)| (Value::from(key), value))
-            .collect()),
+        Value::Object(mut object) => {
+            // The HCL spec requires iterating object elements in lexicographic key order.
+            object.sort_unstable_keys();
+            Ok(object
+                .into_iter()
+                .map(|(key, value)| (Value::from(key), value))
+                .collect())
+        }
         other => Err(ctx.error(Error::unexpected(other, "an array or object"))),
     }
 }
