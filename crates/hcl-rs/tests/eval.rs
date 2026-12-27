@@ -583,6 +583,72 @@ fn eval_heredoc_strip_markers() {
 }
 
 #[test]
+fn eval_indented_heredoc_strip_markers() {
+    // Strip markers are applied before the indent is stripped, and whitespace that was stripped
+    // by them affects which lines are considered for the indent. The expected values were
+    // produced by hclsyntax.
+    let tests = [
+        (
+            "x = <<-EOT\n %{for v in [1]~}\n ${v}\n %{endfor}\n EOT\n",
+            " 1\n\n",
+        ),
+        (
+            "x = <<-EOT\n %{if true~}\n yes\n %{~endif}\n EOT\n",
+            "  yes\n\n",
+        ),
+        (
+            "x = <<-EOT\n items:\n %{~ for v in [\"a\", \"b\"] ~}\n - ${v}\n %{~ endfor ~}\n EOT\n",
+            " items:\n - a\n - b\n",
+        ),
+        (
+            "x = <<-EOT\n    a\n  %{~ if true ~}\n    b\n  %{~ endif ~}\n    c\n  EOT\n",
+            "    a\n    b\n    c\n",
+        ),
+        (
+            "x = <<-EOT\n\titems:\n\t%{~ for v in [\"a\", \"b\"] ~}\n\t- ${v}\n\t%{~ endfor ~}\n\tEOT\n",
+            "\titems:\n\t- a\n\t- b\n",
+        ),
+        (
+            "x = <<-EOT\r\n  a\r\n  %{~ if true ~}\r\n  b\r\n  %{~ endif ~}\r\n  EOT\r\n",
+            "  a\r\n  b\r\n",
+        ),
+        (
+            "x = <<-EOT\n\t\ta\n\t%{if true~}\n\t\tb\n\t%{endif}\n\tEOT\n",
+            "\ta\n\t\tb\n\n",
+        ),
+        (
+            "x = <<-EOT\n  %{for v in [1]~}\n  ${v}\n  %{endfor}\n  EOT\n",
+            "  1\n\n",
+        ),
+        ("x = <<-EOT\n  a ${~ \"b\" ~}\n  c\n  EOT\n", "ab  c\n"),
+        ("x = <<-EOT\n  a\n  b\n${~ \"c\"}\n  EOT\n", "a\nbc\n"),
+        (
+            "x = <<-EOT\n  %{if true}\n    %{if true~}\n    x\n    %{~endif}\n  %{endif}\n  EOT\n",
+            "  \n        x\n\n  \n",
+        ),
+        (
+            "x = <<-EOT\n  %{if false}\n  no\n  %{else~}\n    yes\n  %{endif}\n  EOT\n",
+            "    yes\n\n",
+        ),
+        (
+            "x = <<-EOT\n    a\n      ${~ \"b\" ~}\n    c\n  EOT\n",
+            "    a\nb    c\n",
+        ),
+    ];
+
+    let failures: Vec<_> = tests
+        .into_iter()
+        .filter_map(|(input, expected)| {
+            let value: Value = hcl::eval::from_str(input, &Context::new()).unwrap();
+            let expected = hcl::value!({ x = (expected) });
+            (value != expected).then(|| format!("{input:?}: expected {expected:?}, got {value:?}"))
+        })
+        .collect();
+
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+#[test]
 fn eval_string_template_strip_markers() {
     // Within quoted string templates, strip markers strip all adjacent whitespace, including
     // newlines. The expected values were produced by hclsyntax.

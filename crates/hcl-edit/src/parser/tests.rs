@@ -382,6 +382,18 @@ fn indented_heredoc_roundtrip() {
         // Indented with tabs.
         "x = <<-EOT\n\t\tfoo\n\t\t  bar\n\tEOT\n",
         "x = <<-EOT\n\t${1}\n\t%{if true}\n\t\tyes\n\t%{endif}\n\tEOT\n",
+        // Strip markers.
+        "x = <<-EOT\n %{for v in [1]~}\n ${v}\n %{endfor}\n EOT\n",
+        "x = <<-EOT\n %{if true~}\n yes\n %{~endif}\n EOT\n",
+        "x = <<-EOT\n items:\n %{~ for v in [\"a\", \"b\"] ~}\n - ${v}\n %{~ endfor ~}\n EOT\n",
+        "x = <<-EOT\n    a\n  %{~ if true ~}\n    b\n  %{~ endif ~}\n    c\n  EOT\n",
+        "x = <<-EOT\r\n  a\r\n  %{~ if true ~}\r\n  b\r\n  %{~ endif ~}\r\n  EOT\n",
+        "x = <<-EOT\n\t\ta\n\t%{if true~}\n\t\tb\n\t%{endif}\n\tEOT\n",
+        "x = <<-EOT\n  a ${~ \"b\" ~}\n  c\n  EOT\n",
+        "x = <<-EOT\n  a\n  b\n${~ \"c\"}\n  EOT\n",
+        "x = <<-EOT\n  %{if true}\n    %{if true~}\n    x\n    %{~endif}\n  %{endif}\n  EOT\n",
+        "x = <<-EOT\n  %{if false}\n  no\n  %{else~}\n    yes\n  %{endif}\n  EOT\n",
+        "x = <<-EOT\n    a\n      ${~ \"b\" ~}\n    c\n  EOT\n",
     ];
 
     for input in inputs {

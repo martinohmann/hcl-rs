@@ -5,7 +5,7 @@ mod tests;
 
 use crate::encode::{Encode, EncodeState};
 use crate::expr::Expression;
-use crate::util::{is_blank_line, leading_whitespace};
+use crate::util::{is_blank_line, leading_whitespace, LineStartTracker};
 use crate::{parser, Decor, Decorate, Decorated, Ident, RawString, Spanned};
 use std::fmt;
 use std::ops::{Deref, DerefMut, Range};
@@ -434,13 +434,119 @@ impl Template {
     /// stripped if an interpolation or directive starts a line. Lines which start within an
     /// interpolation or directive, e.g. because an expression spans multiple lines, are left
     /// untouched.
+    ///
+    /// Like hclsyntax, the indent is determined as if strip markers were applied already, see
+    /// [`LineStartTracker`] for details.
     pub(crate) fn dedent(&mut self) -> (usize, char) {
-        let mut indent: Option<usize> = None;
-        let mut line_start = true;
+        let mut parts = Vec::new();
+        collect_template_parts(&mut self.elements, &mut parts);
 
-        visit_template_parts(&mut self.elements, &mut |part| match part {
+        let indent = template_indent(&parts);
+        let mut only_tabs = indent > 0;
+
+        if indent > 0 {
+            let mut tracker = LineStartTracker::new();
+
+            for part in &mut parts {
+                match part {
+                    TemplatePart::Literal(literal) => {
+                        let mut dedented = String::with_capacity(literal.len());
+
+                        for line in literal.split_inclusive('\n') {
+                            if tracker.literal_line(line) {
+                                only_tabs &= line.chars().take(indent).all(|ch| ch == '\t');
+                                dedented.extend(line.chars().skip(indent));
+                            } else {
+                                dedented.push_str(line);
+                            }
+                        }
+
+                        **literal = dedented;
+                    }
+                    TemplatePart::Marker(strip) => {
+                        tracker.marker_start(*strip);
+                        tracker.marker_end(*strip);
+                    }
+                }
+            }
+        }
+
+        (indent, if only_tabs { '\t' } else { ' ' })
+    }
+}
+
+/// A part of a template as collected by [`collect_template_parts`].
+enum TemplatePart<'a> {
+    /// A string literal.
+    Literal(&'a mut String),
+    /// An interpolation or directive marker, e.g. `${ var }`, `%{ if cond }` or `%{ endfor }`,
+    /// together with its strip behaviour.
+    Marker(Strip),
+}
+
+/// Collects each string literal and marker in template order, descending into directives.
+fn collect_template_parts<'a>(elements: &'a mut [Element], parts: &mut Vec<TemplatePart<'a>>) {
+    for element in elements {
+        match element {
+            Element::Literal(literal) => parts.push(TemplatePart::Literal(literal.as_mut())),
+            Element::Interpolation(interp) => parts.push(TemplatePart::Marker(interp.strip)),
+            Element::Directive(directive) => match directive.as_mut() {
+                Directive::If(directive) => {
+                    parts.push(TemplatePart::Marker(directive.if_expr.strip));
+                    collect_template_parts(&mut directive.if_expr.template.elements, parts);
+
+                    if let Some(else_expr) = &mut directive.else_expr {
+                        parts.push(TemplatePart::Marker(else_expr.strip));
+                        collect_template_parts(&mut else_expr.template.elements, parts);
+                    }
+
+                    parts.push(TemplatePart::Marker(directive.endif_expr.strip));
+                }
+                Directive::For(directive) => {
+                    parts.push(TemplatePart::Marker(directive.for_expr.strip));
+                    collect_template_parts(&mut directive.for_expr.template.elements, parts);
+                    parts.push(TemplatePart::Marker(directive.endfor_expr.strip));
+                }
+            },
+        }
+    }
+}
+
+/// Determines the indent of template parts like hclsyntax does: strip markers are applied to the
+/// lines of adjacent string literals before the minimum number of leading whitespace characters
+/// of all lines which start with a string literal is determined.
+fn template_indent(parts: &[TemplatePart]) -> usize {
+    let mut indent: Option<usize> = None;
+    let mut line_start = true;
+
+    for (index, part) in parts.iter().enumerate() {
+        match part {
             TemplatePart::Literal(literal) => {
-                for line in literal.split_inclusive('\n') {
+                let strip_start = index
+                    .checked_sub(1)
+                    .and_then(|prev| parts.get(prev))
+                    .is_some_and(
+                        |prev| matches!(prev, TemplatePart::Marker(strip) if strip.strip_end()),
+                    );
+                let strip_end = parts.get(index + 1).is_some_and(
+                    |next| matches!(next, TemplatePart::Marker(strip) if strip.strip_start()),
+                );
+
+                let mut lines: Vec<&str> = literal.split_inclusive('\n').collect();
+
+                if strip_start {
+                    if let Some(first) = lines.first_mut() {
+                        *first = first.trim_start();
+                    }
+                }
+
+                if strip_end {
+                    if let Some(last) = lines.last_mut() {
+                        *last = last.trim_end();
+                    }
+                }
+
+                for line in lines {
                     if line_start && !is_blank_line(line) {
                         let leading_ws = leading_whitespace(line);
                         indent = Some(indent.map_or(leading_ws, |indent| indent.min(leading_ws)));
@@ -449,80 +555,17 @@ impl Template {
                     line_start = line.ends_with('\n');
                 }
             }
-            TemplatePart::Marker => {
+            TemplatePart::Marker(_) => {
                 if line_start {
                     indent = Some(0);
                 }
 
                 line_start = false;
             }
-        });
-
-        let indent = indent.unwrap_or(0);
-        let mut only_tabs = indent > 0;
-
-        if indent > 0 {
-            let mut line_start = true;
-
-            visit_template_parts(&mut self.elements, &mut |part| match part {
-                TemplatePart::Literal(literal) => {
-                    let mut dedented = String::with_capacity(literal.len());
-
-                    for line in literal.split_inclusive('\n') {
-                        if line_start && !is_blank_line(line) {
-                            only_tabs &= line.chars().take(indent).all(|ch| ch == '\t');
-                            dedented.extend(line.chars().skip(indent));
-                        } else {
-                            dedented.push_str(line);
-                        }
-
-                        line_start = line.ends_with('\n');
-                    }
-
-                    *literal = dedented;
-                }
-                TemplatePart::Marker => line_start = false,
-            });
-        }
-
-        (indent, if only_tabs { '\t' } else { ' ' })
-    }
-}
-
-/// A part of a template as seen by [`visit_template_parts`].
-enum TemplatePart<'a> {
-    /// A string literal.
-    Literal(&'a mut String),
-    /// An interpolation or directive marker, e.g. `${ var }`, `%{ if cond }` or `%{ endfor }`.
-    Marker,
-}
-
-/// Calls `f` with each string literal and marker in template order, descending into directives.
-fn visit_template_parts(elements: &mut [Element], f: &mut dyn FnMut(TemplatePart)) {
-    for element in elements {
-        match element {
-            Element::Literal(literal) => f(TemplatePart::Literal(literal.as_mut())),
-            Element::Interpolation(_) => f(TemplatePart::Marker),
-            Element::Directive(directive) => match directive.as_mut() {
-                Directive::If(directive) => {
-                    f(TemplatePart::Marker);
-                    visit_template_parts(&mut directive.if_expr.template.elements, f);
-
-                    if let Some(else_expr) = &mut directive.else_expr {
-                        f(TemplatePart::Marker);
-                        visit_template_parts(&mut else_expr.template.elements, f);
-                    }
-
-                    f(TemplatePart::Marker);
-                }
-                Directive::For(directive) => {
-                    f(TemplatePart::Marker);
-                    visit_template_parts(&mut directive.for_expr.template.elements, f);
-                    f(TemplatePart::Marker);
-                }
-            },
         }
     }
+
+    indent.unwrap_or(0)
 }
 
 impl PartialEq for Template {

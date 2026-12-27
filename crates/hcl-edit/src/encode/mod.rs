@@ -2,9 +2,9 @@ mod expr;
 mod structure;
 mod template;
 
-use crate::util::is_blank_line;
+use crate::util::LineStartTracker;
 use crate::{Decorate, Decorated, Formatted, Ident, Number};
-use hcl_primitives::template::escape_markers;
+use hcl_primitives::template::{escape_markers, Strip};
 use std::fmt::{self, Write};
 
 pub(crate) const NO_DECOR: (&str, &str) = ("", "");
@@ -24,7 +24,7 @@ pub(crate) struct EncodeState<'a> {
     buf: &'a mut dyn fmt::Write,
     escape: bool,
     indent: Option<(usize, char)>,
-    line_start: bool,
+    line_starts: LineStartTracker,
 }
 
 impl<'a> EncodeState<'a> {
@@ -33,7 +33,7 @@ impl<'a> EncodeState<'a> {
             buf,
             escape: false,
             indent: None,
-            line_start: false,
+            line_starts: LineStartTracker::new(),
         }
     }
 
@@ -62,10 +62,10 @@ impl<'a> EncodeState<'a> {
         F: FnOnce(&mut EncodeState) -> fmt::Result,
     {
         let indent = std::mem::replace(&mut self.indent, indent);
-        let line_start = std::mem::replace(&mut self.line_start, true);
+        let line_starts = std::mem::replace(&mut self.line_starts, LineStartTracker::new());
         let result = f(self);
         self.indent = indent;
-        self.line_start = line_start;
+        self.line_starts = line_starts;
         result
     }
 
@@ -80,27 +80,32 @@ impl<'a> EncodeState<'a> {
         };
 
         for line in s.split_inclusive('\n') {
-            if self.line_start && !is_blank_line(line) {
+            if self.line_starts.literal_line(line) {
                 self.write_indent(indent, indent_char)?;
             }
 
             self.buf.write_str(line)?;
-            self.line_start = line.ends_with('\n');
         }
 
         Ok(())
     }
 
     /// Indents an interpolation or directive marker if it starts a line.
-    pub fn start_template_marker(&mut self) -> fmt::Result {
+    pub fn start_template_marker(&mut self, strip: Strip) -> fmt::Result {
+        let line_start = self.line_starts.marker_start(strip);
+
         if let Some((indent, indent_char)) = self.indent {
-            if self.line_start {
+            if line_start {
                 self.write_indent(indent, indent_char)?;
             }
         }
 
-        self.line_start = false;
         Ok(())
+    }
+
+    /// Tracks the end of an interpolation or directive marker.
+    pub fn end_template_marker(&mut self, strip: Strip) {
+        self.line_starts.marker_end(strip);
     }
 
     pub fn escaped<F>(&mut self, f: F) -> fmt::Result
