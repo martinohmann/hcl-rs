@@ -22,8 +22,20 @@ use winnow::token::one_of;
 
 use hcl_primitives::ident::is_id_continue;
 
+/// Parser for the template within the body of an `if`, `else` or `for` directive.
+///
+/// Directive bodies are parsed like the template containing the directive, i.e. escape sequences
+/// are unescaped within quoted string templates, but not within heredocs and raw templates.
+type DirectiveBodyParser = fn(&mut Input) -> ModalResult<Template>;
+
 pub(super) fn string_template(input: &mut Input) -> ModalResult<StringTemplate> {
-    delimited('"', elements(build_string(quoted_string_fragment)), '"')
+    delimited('"', string_template_body, '"')
+        .output_into()
+        .parse_next(input)
+}
+
+fn string_template_body(input: &mut Input) -> ModalResult<Template> {
+    elements(build_string(quoted_string_fragment), string_template_body)
         .output_into()
         .parse_next(input)
 }
@@ -31,7 +43,7 @@ pub(super) fn string_template(input: &mut Input) -> ModalResult<StringTemplate> 
 pub(super) fn template(input: &mut Input) -> ModalResult<Template> {
     let literal_end = alt(("${", "%{"));
     let literal = template_literal(literal_end);
-    elements(literal).output_into().parse_next(input)
+    elements(literal, template).output_into().parse_next(input)
 }
 
 pub(super) fn heredoc_template<'a>(
@@ -53,7 +65,7 @@ pub(super) fn heredoc_template<'a>(
         let literal = template_literal(literal_end);
 
         // Use `opt` to handle an empty template.
-        opt((elements(literal), line_ending.with_span()).map(
+        opt((elements(literal, template), line_ending.with_span()).map(
             |(mut elements, (line_ending, line_ending_span))| {
                 // If there is a trailing literal, update its span and append the line ending to
                 // it. Otherwise just add a new literal containing only the line ending.
@@ -85,7 +97,10 @@ where
     build_string(template_string_fragment(literal_end))
 }
 
-fn elements<'a, P>(literal: P) -> impl ModalParser<Input<'a>, Vec<Element>, ContextError>
+fn elements<'a, P>(
+    literal: P,
+    body: DirectiveBodyParser,
+) -> impl ModalParser<Input<'a>, Vec<Element>, ContextError>
 where
     P: ModalParser<Input<'a>, Cow<'a, str>, ContextError>,
 {
@@ -94,7 +109,7 @@ where
         spanned(alt((
             literal.map(|s| Element::Literal(Spanned::new(s.into()))),
             interpolation.map(Element::Interpolation),
-            directive.map(|d| Element::Directive(Box::new(d))),
+            directive(body).map(|d| Element::Directive(Box::new(d))),
         ))),
     )
 }
@@ -109,15 +124,19 @@ fn interpolation(input: &mut Input) -> ModalResult<Interpolation> {
         .parse_next(input)
 }
 
-fn directive(input: &mut Input) -> ModalResult<Directive> {
-    alt((
-        if_directive.map(Directive::If),
-        for_directive.map(Directive::For),
-    ))
-    .parse_next(input)
+fn directive<'a>(
+    body: DirectiveBodyParser,
+) -> impl ModalParser<Input<'a>, Directive, ContextError> {
+    move |input: &mut Input<'a>| {
+        alt((
+            (|input: &mut Input<'a>| if_directive(body, input)).map(Directive::If),
+            (|input: &mut Input<'a>| for_directive(body, input)).map(Directive::For),
+        ))
+        .parse_next(input)
+    }
 }
 
-fn if_directive(input: &mut Input) -> ModalResult<IfDirective> {
+fn if_directive(body: DirectiveBodyParser, input: &mut Input) -> ModalResult<IfDirective> {
     let if_expr = (
         control(
             "%{",
@@ -126,7 +145,7 @@ fn if_directive(input: &mut Input) -> ModalResult<IfDirective> {
                 decorated(ws, multiline_expr, ws),
             ),
         ),
-        spanned(nested(template)),
+        spanned(nested(body)),
     )
         .map(|(((preamble, cond_expr), strip), template)| {
             let mut expr = IfTemplateExpr::new(cond_expr, template);
@@ -137,7 +156,7 @@ fn if_directive(input: &mut Input) -> ModalResult<IfDirective> {
 
     let else_expr = (
         control("%{", separated_pair(raw_string(ws), "else", raw_string(ws))),
-        spanned(nested(template)),
+        spanned(nested(body)),
     )
         .map(|(((preamble, trailing), strip), template)| {
             let mut expr = ElseTemplateExpr::new(template);
@@ -164,7 +183,7 @@ fn if_directive(input: &mut Input) -> ModalResult<IfDirective> {
         .parse_next(input)
 }
 
-fn for_directive(input: &mut Input) -> ModalResult<ForDirective> {
+fn for_directive(body: DirectiveBodyParser, input: &mut Input) -> ModalResult<ForDirective> {
     let for_expr = (
         control(
             "%{",
@@ -175,7 +194,7 @@ fn for_directive(input: &mut Input) -> ModalResult<ForDirective> {
                 preceded(cut_tag("in"), decorated(ws, multiline_expr, ws)),
             ),
         ),
-        spanned(nested(template)),
+        spanned(nested(body)),
     )
         .map(
             |(((preamble, key_var, value_var, collection_expr), strip), template)| {

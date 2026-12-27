@@ -309,6 +309,56 @@ fn newlines_within_template_directives() {
 }
 
 #[test]
+fn escape_sequences_within_string_template_directives() {
+    use crate::template::{Directive, Element, Template};
+
+    fn literals(template: &Template, out: &mut Vec<String>) {
+        for element in template {
+            match element {
+                Element::Literal(lit) => out.push(lit.to_string()),
+                Element::Interpolation(_) => {}
+                Element::Directive(dir) => match dir.as_ref() {
+                    Directive::If(dir) => {
+                        literals(&dir.if_expr.template, out);
+                        if let Some(else_expr) = &dir.else_expr {
+                            literals(&else_expr.template, out);
+                        }
+                    }
+                    Directive::For(dir) => literals(&dir.for_expr.template, out),
+                },
+            }
+        }
+    }
+
+    let tests: [(&str, &[&str]); 7] = [
+        (r#""a\n%{if true}b\n%{endif}""#, &["a\n", "b\n"]),
+        (r#""%{if true}a\"b%{endif}""#, &["a\"b"]),
+        (r#""%{if true}a\\b%{endif}""#, &["a\\b"]),
+        (r#""%{if true}é%{endif}""#, &["\u{e9}"]),
+        (r#""%{if true}a%{else}\t$${b}%{endif}""#, &["a", "\t${b}"]),
+        (r#""%{for v in [1]}\n${v}\r%{endfor}""#, &["\n", "\r"]),
+        (
+            r#""%{if true}%{for v in [1]}\"${v}\"%{endfor}%{endif}""#,
+            &["\"", "\""],
+        ),
+    ];
+
+    for (input, expected) in tests {
+        let Expression::StringTemplate(template) = parse_complete(input, expr).unwrap() else {
+            panic!("expected string template for `{input}`");
+        };
+        let mut actual = Vec::new();
+        literals(&Template::from(template), &mut actual);
+        assert_eq!(actual, expected, "unexpected literals for `{input}`");
+
+        assert_roundtrip!(input, expr);
+    }
+
+    // Unescaped quotes still terminate the string template, also within directives.
+    assert!(parse_complete(r#""%{if true}a"b%{endif}""#, expr).is_err());
+}
+
+#[test]
 fn indented_heredoc_roundtrip() {
     let inputs = [
         // Newlines within expressions.
