@@ -185,13 +185,25 @@ impl Neg for N {
     }
 }
 
+// Converts an integer result, falling back to a float if it does not fit into a `u64` or `i64`.
+fn from_i128(value: i128) -> N {
+    if let Ok(value) = u64::try_from(value) {
+        N::PosInt(value)
+    } else if let Ok(value) = i64::try_from(value) {
+        N::NegInt(value)
+    } else {
+        #[allow(clippy::cast_precision_loss)]
+        N::Float(value as f64)
+    }
+}
+
 impl Add for N {
     type Output = N;
 
     fn add(self, rhs: Self) -> Self::Output {
         match coerce(self, rhs) {
-            CoerceResult::PosInt(a, b) => N::PosInt(a + b),
-            CoerceResult::NegInt(a, b) => N::NegInt(a + b),
+            CoerceResult::PosInt(a, b) => from_i128(i128::from(a) + i128::from(b)),
+            CoerceResult::NegInt(a, b) => from_i128(i128::from(a) + i128::from(b)),
             CoerceResult::Float(a, b) => N::from_finite_f64(a + b),
         }
     }
@@ -202,14 +214,7 @@ impl Sub for N {
 
     fn sub(self, rhs: Self) -> Self::Output {
         match coerce(self, rhs) {
-            CoerceResult::PosInt(a, b) => {
-                if b > a {
-                    #[allow(clippy::cast_possible_wrap)]
-                    N::NegInt(a as i64 - b as i64)
-                } else {
-                    N::PosInt(a - b)
-                }
-            }
+            CoerceResult::PosInt(a, b) => from_i128(i128::from(a) - i128::from(b)),
             CoerceResult::NegInt(a, b) => N::from(a - b),
             CoerceResult::Float(a, b) => N::from_finite_f64(a - b),
         }
@@ -221,8 +226,12 @@ impl Mul for N {
 
     fn mul(self, rhs: Self) -> Self::Output {
         match coerce(self, rhs) {
-            CoerceResult::PosInt(a, b) => N::PosInt(a * b),
-            CoerceResult::NegInt(a, b) => N::from(a * b),
+            CoerceResult::PosInt(a, b) => match a.checked_mul(b) {
+                Some(product) => N::PosInt(product),
+                #[allow(clippy::cast_precision_loss)]
+                None => N::Float((u128::from(a) * u128::from(b)) as f64),
+            },
+            CoerceResult::NegInt(a, b) => from_i128(i128::from(a) * i128::from(b)),
             CoerceResult::Float(a, b) => N::from_finite_f64(a * b),
         }
     }
@@ -241,8 +250,11 @@ impl Rem for N {
 
     fn rem(self, rhs: Self) -> Self::Output {
         match coerce(self, rhs) {
+            // Modulo by zero returns the dividend, as in go-cty.
+            CoerceResult::PosInt(a, 0) => N::PosInt(a),
             CoerceResult::PosInt(a, b) => N::PosInt(a % b),
             CoerceResult::NegInt(a, b) => N::NegInt(a % b),
+            CoerceResult::Float(a, 0.0) => N::from_finite_f64(a),
             CoerceResult::Float(a, b) => N::from_finite_f64(a % b),
         }
     }
@@ -544,6 +556,16 @@ mod tests {
         assert_op!(float!(1.5) + float!(1.5), int!(3), is_u64);
         assert_op!(float!(1.5) + int!(-1i64), float!(0.5), is_f64);
         assert_op!(int!(-1i64) + int!(-2i64), int!(-3i64), is_i64);
+        assert_op!(
+            int!(u64::MAX) + int!(1u64),
+            float!(18_446_744_073_709_551_616.0),
+            is_f64
+        );
+        assert_op!(
+            int!(i64::MIN) + int!(i64::MIN),
+            float!(-18_446_744_073_709_551_616.0),
+            is_f64
+        );
     }
 
     #[test]
@@ -552,6 +574,16 @@ mod tests {
         assert_op!(int!(-1i64) - int!(-2i64), int!(1u64), is_u64);
         assert_op!(float!(1.5) - float!(1.5), int!(0), is_u64);
         assert_op!(float!(1.5) - int!(-1i64), float!(2.5), is_f64);
+        assert_op!(
+            int!(0u64) - int!(9_223_372_036_854_775_808u64),
+            int!(i64::MIN),
+            is_i64
+        );
+        assert_op!(
+            int!(0u64) - int!(u64::MAX),
+            float!(-18_446_744_073_709_551_615.0),
+            is_f64
+        );
     }
 
     #[test]
@@ -560,6 +592,22 @@ mod tests {
         assert_op!(int!(-1i64) * int!(-2i64), int!(2u64), is_u64);
         assert_op!(float!(1.5) * float!(1.5), float!(2.25), is_f64);
         assert_op!(float!(1.5) * int!(-1i64), float!(-1.5), is_f64);
+        assert_op!(
+            int!(1u64 << 62) * int!(4u64),
+            float!(18_446_744_073_709_551_616.0),
+            is_f64
+        );
+        assert_op!(
+            int!(u64::MAX) * int!(u64::MAX),
+            float!(3.402_823_669_209_385e38),
+            is_f64
+        );
+        assert_op!(int!(i64::MIN) * int!(-1i64), int!(1u64 << 63), is_u64);
+        assert_op!(
+            int!(i64::MIN) * int!(i64::MIN),
+            float!(8.507_059_173_023_462e37),
+            is_f64
+        );
     }
 
     #[test]
@@ -584,5 +632,8 @@ mod tests {
         assert_op!(int!(-4i64) % int!(3u64), int!(-1i64), is_i64);
         assert_op!(float!(4.0) % float!(2.0), int!(0), is_u64);
         assert_op!(float!(-4.0) % float!(3.0), int!(-1), is_i64);
+        assert_op!(int!(5u64) % int!(0u64), int!(5u64), is_u64);
+        assert_op!(int!(-5i64) % int!(0u64), int!(-5i64), is_i64);
+        assert_op!(float!(5.5) % int!(0u64), float!(5.5), is_f64);
     }
 }
