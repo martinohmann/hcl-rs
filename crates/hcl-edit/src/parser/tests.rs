@@ -635,6 +635,54 @@ fn operator_depth_of_siblings_does_not_add_up() {
 }
 
 #[test]
+fn invalid_nested_operands_are_not_reparsed() {
+    // Each pattern nests an operand whose parsing fails. The parser must not parse a failed
+    // operand a second time, otherwise the parse time doubles with every nesting level.
+    let patterns = [
+        "a+b+f[",
+        "a+b+(",
+        "a+b+{",
+        "a==b==c[",
+        "a+b.c+d[",
+        "a+b+\"${",
+        "\"${a+b+c[",
+        "-b.c[",
+        "!b.c[",
+        "a+-b.c[",
+        "a?b:-c.d[",
+    ];
+
+    let inputs: Vec<_> = patterns
+        .iter()
+        .flat_map(|pattern| {
+            let nested = pattern.repeat(32);
+            [format!("x = {nested}\n"), format!("x = {nested}")]
+        })
+        .collect();
+
+    let (tx, rx) = std::sync::mpsc::channel();
+
+    std::thread::spawn(move || {
+        for input in inputs {
+            let start = std::time::Instant::now();
+            let result = crate::parser::parse_body(&input);
+            tx.send((input, result.is_err(), start.elapsed())).unwrap();
+        }
+    });
+
+    for _ in 0..patterns.len() * 2 {
+        let (input, is_err, elapsed) = rx
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("parsing did not finish in time");
+        assert!(is_err, "expected `{input}` to be invalid");
+        assert!(
+            elapsed < std::time::Duration::from_secs(1),
+            "parsing `{input}` took {elapsed:?}"
+        );
+    }
+}
+
+#[test]
 fn templates_without_nested_elements_at_max_nesting_depth() {
     // Templates which only contain literals do not take a nesting level, so they must be accepted
     // at the maximum nesting depth. Every template ends with an attempt to parse a directive,
