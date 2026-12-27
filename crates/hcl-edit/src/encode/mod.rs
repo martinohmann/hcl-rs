@@ -23,7 +23,7 @@ pub(crate) trait Encode {
 pub(crate) struct EncodeState<'a> {
     buf: &'a mut dyn fmt::Write,
     escape: bool,
-    indent: Option<usize>,
+    indent: Option<(usize, char)>,
     line_start: bool,
 }
 
@@ -41,11 +41,11 @@ impl<'a> EncodeState<'a> {
     ///
     /// The indent is applied by [`EncodeState::write_template_literal`] and
     /// [`EncodeState::start_template_marker`].
-    pub fn indented<F>(&mut self, indent: usize, f: F) -> fmt::Result
+    pub fn indented<F>(&mut self, indent: usize, indent_char: char, f: F) -> fmt::Result
     where
         F: FnOnce(&mut EncodeState) -> fmt::Result,
     {
-        self.with_indent(Some(indent), f)
+        self.with_indent(Some((indent, indent_char)), f)
     }
 
     /// Calls `f` with the template indent unset. Used for the content of template markers, which
@@ -57,7 +57,7 @@ impl<'a> EncodeState<'a> {
         self.with_indent(None, f)
     }
 
-    fn with_indent<F>(&mut self, indent: Option<usize>, f: F) -> fmt::Result
+    fn with_indent<F>(&mut self, indent: Option<(usize, char)>, f: F) -> fmt::Result
     where
         F: FnOnce(&mut EncodeState) -> fmt::Result,
     {
@@ -69,15 +69,19 @@ impl<'a> EncodeState<'a> {
         result
     }
 
+    fn write_indent(&mut self, indent: usize, indent_char: char) -> fmt::Result {
+        (0..indent).try_for_each(|_| self.buf.write_char(indent_char))
+    }
+
     /// Writes a template string literal, indenting every line which is not blank.
     pub fn write_template_literal(&mut self, s: &str) -> fmt::Result {
-        let Some(indent) = self.indent else {
+        let Some((indent, indent_char)) = self.indent else {
             return self.buf.write_str(s);
         };
 
         for line in s.split_inclusive('\n') {
             if self.line_start && !is_blank_line(line) {
-                write!(self.buf, "{:indent$}", "")?;
+                self.write_indent(indent, indent_char)?;
             }
 
             self.buf.write_str(line)?;
@@ -89,9 +93,9 @@ impl<'a> EncodeState<'a> {
 
     /// Indents an interpolation or directive marker if it starts a line.
     pub fn start_template_marker(&mut self) -> fmt::Result {
-        if let Some(indent) = self.indent {
+        if let Some((indent, indent_char)) = self.indent {
             if self.line_start {
-                write!(self.buf, "{:indent$}", "")?;
+                self.write_indent(indent, indent_char)?;
             }
         }
 
