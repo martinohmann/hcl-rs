@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.20.3](https://github.com/martinohmann/hcl-rs/compare/hcl-rs-v0.20.2...hcl-rs-v0.20.3) - 2026-12-27
+
+### Fixed
+
+- apply strip markers like hclsyntax in heredocs and quoted strings ([#605](https://github.com/martinohmann/hcl-rs/pull/605))
+- *(eval)* iterate over object keys in sorted order in `for` expressions ([#604](https://github.com/martinohmann/hcl-rs/pull/604))
+- *(hcl-edit)* unescape literals within directives of quoted string templates ([#598](https://github.com/martinohmann/hcl-rs/pull/598))
+- *(hcl-edit)* round-trip indented heredocs and match Terraform's dedent ([#590](https://github.com/martinohmann/hcl-rs/pull/590))
+
 ## [0.20.2](https://github.com/martinohmann/hcl-rs/compare/hcl-rs-v0.20.1...hcl-rs-v0.20.2) - 2026-12-07
 
 ### Fixed

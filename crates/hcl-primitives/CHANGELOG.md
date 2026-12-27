@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.1](https://github.com/martinohmann/hcl-rs/compare/hcl-primitives-v0.2.0...hcl-primitives-v0.2.1) - 2026-12-27
+
+### Fixed
+
+- apply strip markers like hclsyntax in heredocs and quoted strings ([#605](https://github.com/martinohmann/hcl-rs/pull/605))
+
 ## [0.2.0](https://github.com/martinohmann/hcl-rs/compare/hcl-primitives-v0.1.13...hcl-primitives-v0.2.0) - 2026-12-04
 
 ### Added
