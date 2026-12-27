@@ -10,7 +10,9 @@ use alloc::string::String;
 /// The strip behaviour is controlled by a `~` immediately following an interpolation (`${`) or
 /// directive (`%{`) introduction, or preceding the closing `}`.
 ///
-/// Whitespace is stripped up until (and including) the next line break:
+/// Within quoted string templates, all adjacent whitespace is stripped, including line breaks.
+/// Within heredoc templates, only whitespace on the adjacent line is stripped, including its line
+/// break:
 ///
 /// - `${~ expr}` strips whitespace from an immediately **preceding** string literal.
 /// - `${expr ~}` strips whitespace from an immediately **following** string literal.

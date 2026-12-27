@@ -176,7 +176,7 @@ fn encode_strip<F>(buf: &mut EncodeState, start_marker: &str, strip: Strip, f: F
 where
     F: FnOnce(&mut EncodeState) -> fmt::Result,
 {
-    buf.start_template_marker()?;
+    buf.start_template_marker(strip)?;
 
     buf.unindented(|buf| {
         buf.write_str(start_marker)?;
@@ -191,5 +191,8 @@ where
         }
 
         buf.write_char('}')
-    })
+    })?;
+
+    buf.end_template_marker(strip);
+    Ok(())
 }
