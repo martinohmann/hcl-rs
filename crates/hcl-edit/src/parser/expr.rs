@@ -715,7 +715,7 @@ fn heredoc<'i>(
     state: &RefCell<ExprParseState>,
 ) -> impl ModalParser<Input<'i>, (), ContextError> + '_ {
     move |input: &mut Input<'i>| {
-        let (indented, delim) = heredoc_start(input)?;
+        let (indented, delim, line_ending) = heredoc_start(input)?;
 
         let (template, trailing) = (
             spanned(heredoc_template(delim)),
@@ -735,6 +735,7 @@ fn heredoc<'i>(
         }
 
         heredoc.set_trailing(trailing);
+        heredoc.set_crlf(line_ending == "\r\n");
 
         state
             .borrow_mut()
@@ -743,17 +744,15 @@ fn heredoc<'i>(
     }
 }
 
-fn heredoc_start<'a>(input: &mut Input<'a>) -> ModalResult<(bool, &'a str)> {
-    terminated(
-        (
-            preceded("<<", opt('-')).map(|indent| indent.is_some()),
-            cut_err(str_ident).context(StrContext::Expected(StrContextValue::Description(
-                "identifier",
-            ))),
-        ),
+fn heredoc_start<'a>(input: &mut Input<'a>) -> ModalResult<(bool, &'a str, &'a str)> {
+    (
+        preceded("<<", opt('-')).map(|indent| indent.is_some()),
+        cut_err(str_ident).context(StrContext::Expected(StrContextValue::Description(
+            "identifier",
+        ))),
         cut_err(line_ending).context(StrContext::Expected(StrContextValue::CharLiteral('\n'))),
     )
-    .parse_next(input)
+        .parse_next(input)
 }
 
 fn identlike<'i>(

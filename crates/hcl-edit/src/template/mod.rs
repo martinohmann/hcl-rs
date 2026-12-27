@@ -165,6 +165,7 @@ pub struct HeredocTemplate {
 
     indent: Option<usize>,
     trailing: RawString,
+    crlf: bool,
     decor: Decor,
     span: Option<Range<usize>>,
 }
@@ -177,6 +178,7 @@ impl HeredocTemplate {
             template,
             indent: None,
             trailing: RawString::default(),
+            crlf: false,
             decor: Decor::default(),
             span: None,
         }
@@ -200,6 +202,18 @@ impl HeredocTemplate {
     /// Set the raw trailing decor before the heredoc's closing delimiter.
     pub fn set_trailing(&mut self, trailing: impl Into<RawString>) {
         self.trailing = trailing.into();
+    }
+
+    pub(crate) fn line_ending(&self) -> &'static str {
+        if self.crlf {
+            "\r\n"
+        } else {
+            "\n"
+        }
+    }
+
+    pub(crate) fn set_crlf(&mut self, crlf: bool) {
+        self.crlf = crlf;
     }
 
     /// Dedent the heredoc template.
