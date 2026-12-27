@@ -1,4 +1,5 @@
 use super::error::EvalResultExt;
+use super::template::TemplateKind;
 use super::*;
 use indexmap::map::Entry;
 use std::hash::Hash;
@@ -232,7 +233,23 @@ impl Evaluate for TemplateExpr {
             Some(Element::Interpolation(interp)) if elements.len() == 1 => {
                 interp.expr.evaluate(ctx)
             }
-            _ => template.evaluate(ctx).map(Value::String),
+            _ => {
+                let kind = match self {
+                    TemplateExpr::QuotedString(_) => TemplateKind::Quoted,
+                    TemplateExpr::Heredoc(_) => TemplateKind::Heredoc,
+                };
+
+                let mut result = String::new();
+                template::evaluate_template(
+                    &mut result,
+                    &template,
+                    ctx,
+                    kind,
+                    Strip::None,
+                    Strip::None,
+                )?;
+                Ok(Value::String(result))
+            }
         }
     }
 }
@@ -244,7 +261,14 @@ impl Evaluate for Template {
 
     fn evaluate(&self, ctx: &Context) -> EvalResult<Self::Output> {
         let mut result = String::new();
-        template::evaluate_template(&mut result, self, ctx, Strip::None, Strip::None)?;
+        template::evaluate_template(
+            &mut result,
+            self,
+            ctx,
+            TemplateKind::Heredoc,
+            Strip::None,
+            Strip::None,
+        )?;
         Ok(result)
     }
 

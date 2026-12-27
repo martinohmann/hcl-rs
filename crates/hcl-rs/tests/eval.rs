@@ -538,6 +538,81 @@ fn eval_indented_heredoc() {
 }
 
 #[test]
+fn eval_heredoc_strip_markers() {
+    // Within heredocs, strip markers only strip whitespace on the line adjacent to the marker.
+    // The expected values were produced by hclsyntax.
+    let tests = [
+        (
+            "x = <<EOT\nitems:\n  %{~ for v in [\"a\", \"b\"] ~}\n    - ${v}\n  %{~ endfor ~}\nEOT\n",
+            "items:\n    - a\n    - b\n",
+        ),
+        ("x = <<EOT\nfoo  \n%{~ if true}bar%{endif}\nEOT\n", "foobar\n"),
+        (
+            "x = <<EOT\nfoo\n\n  %{~ if true ~}\n\n  bar\n%{endif}\nEOT\n",
+            "foo\n\n\n  bar\n\n",
+        ),
+        (
+            "x = <<EOT\na  \r\n%{~ if true ~}\r\n b\r\n%{endif}\r\nEOT\n",
+            "a b\r\n\r\n",
+        ),
+        ("x = <<EOT\na  ${~ \"b\" ~}  \n  c\nEOT\n", "ab  c\n"),
+        (
+            "x = <<EOT\nx\n  \n  \n%{~ if true ~}\n\n\ny\n%{endif}\nEOT\n",
+            "x\n  \n\n\ny\n\n",
+        ),
+        (
+            "x = <<EOT\n%{if true}\n  a  \n  %{~ if true ~}  \n  b\n%{endif}%{endif}\nEOT\n",
+            "\n  a  \n  b\n\n",
+        ),
+        (
+            "x = <<EOT\n%{if false}x%{else ~}  \n  y  \n  %{~ endif}\nEOT\n",
+            "  y  \n\n",
+        ),
+    ];
+
+    let failures: Vec<_> = tests
+        .into_iter()
+        .filter_map(|(input, expected)| {
+            let value: Value = hcl::eval::from_str(input, &Context::new()).unwrap();
+            let expected = hcl::value!({ x = (expected) });
+            (value != expected).then(|| format!("{input:?}: expected {expected:?}, got {value:?}"))
+        })
+        .collect();
+
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+#[test]
+fn eval_string_template_strip_markers() {
+    // Within quoted string templates, strip markers strip all adjacent whitespace, including
+    // newlines. The expected values were produced by hclsyntax.
+    let tests = [
+        (
+            r#"x = "items:\n  %{~ for v in ["a", "b"] ~}\n    - ${v}\n  %{~ endfor ~}\n""#,
+            "items:- a- b",
+        ),
+        (r#"x = "a  \n\n  ${~ 1 ~}  \n\n b""#, "a1b"),
+        (r#"x = "a \r\n ${~ 1 ~} \r\n b""#, "a1b"),
+        (
+            r#"x = "%{if true}a\n  %{~ if true ~}\n  b%{endif}%{endif}""#,
+            "ab",
+        ),
+        (r#"x = "%{if false}x%{else ~}  \n\n y \n %{~ endif}""#, "y"),
+    ];
+
+    let failures: Vec<_> = tests
+        .into_iter()
+        .filter_map(|(input, expected)| {
+            let value: Value = hcl::eval::from_str(input, &Context::new()).unwrap();
+            let expected = hcl::value!({ x = (expected) });
+            (value != expected).then(|| format!("{input:?}: expected {expected:?}, got {value:?}"))
+        })
+        .collect();
+
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+#[test]
 fn expr_error_context() {
     let input = indoc! {r#"
         block {
