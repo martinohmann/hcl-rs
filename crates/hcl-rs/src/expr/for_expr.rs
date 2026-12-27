@@ -4,7 +4,7 @@ use serde::Deserialize;
 
 /// A for expression is a construct for constructing a collection by projecting the items from
 /// another collection.
-#[derive(Deserialize, Debug, PartialEq, Eq, Clone)]
+#[derive(Deserialize, Debug, PartialEq, Eq, Hash, Clone)]
 pub struct ForExpr {
     /// Optional name of the variable that will be temporarily assigned the key of each element
     /// during iteration. If the source collection is an array, it gets assigned the zero-based

@@ -8,12 +8,17 @@ pub(crate) mod de;
 mod edit;
 mod for_expr;
 mod func_call;
+mod object_builder;
 mod operation;
 pub(crate) mod ser;
 mod template_expr;
 mod traversal;
 mod variable;
 
+#[cfg(test)]
+mod tests;
+
+pub(crate) use self::object_builder::ObjectBuilder;
 use self::ser::ExpressionSerializer;
 pub use self::{
     conditional::Conditional,
@@ -29,7 +34,10 @@ use crate::{format, Error, Identifier, Number, Result, Value};
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::fmt::{self, Display};
+use std::hash::{BuildHasher, Hash, Hasher, RandomState};
+use std::mem;
 use std::str::FromStr;
+use std::sync::OnceLock;
 
 /// The object type used in the expression sub-language.
 pub type Object<K, V> = vecmap::VecMap<K, V>;
@@ -69,6 +77,44 @@ pub enum Expression {
     Operation(Box<Operation>),
     /// A construct for constructing a collection by projecting the items from another collection.
     ForExpr(Box<ForExpr>),
+}
+
+// `Hash` can not be derived because `Object` does not implement it.
+impl Hash for Expression {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        mem::discriminant(self).hash(state);
+
+        match self {
+            Expression::Null => {}
+            Expression::Bool(b) => b.hash(state),
+            Expression::Number(n) => n.hash(state),
+            Expression::String(s) => s.hash(state),
+            Expression::Array(array) => array.hash(state),
+            Expression::Object(object) => {
+                // Objects are equal regardless of the order of their items, so the item hashes are
+                // combined in an order-independent way. The items are hashed with a randomly
+                // seeded hasher, which makes it impossible to craft objects with colliding hashes.
+                static ITEM_HASHER: OnceLock<RandomState> = OnceLock::new();
+                let item_hasher = ITEM_HASHER.get_or_init(RandomState::new);
+
+                let items_hash = object
+                    .iter()
+                    .map(|item| item_hasher.hash_one(item))
+                    .fold(0, u64::wrapping_add);
+
+                object.len().hash(state);
+                items_hash.hash(state);
+            }
+            Expression::TemplateExpr(template) => template.hash(state),
+            Expression::Variable(variable) => variable.hash(state),
+            Expression::Traversal(traversal) => traversal.hash(state),
+            Expression::FuncCall(func_call) => func_call.hash(state),
+            Expression::Parenthesis(expr) => expr.hash(state),
+            Expression::Conditional(cond) => cond.hash(state),
+            Expression::Operation(op) => op.hash(state),
+            Expression::ForExpr(for_expr) => for_expr.hash(state),
+        }
+    }
 }
 
 impl Expression {
@@ -206,7 +252,8 @@ impl<K: Into<ObjectKey>, V: Into<Expression>> FromIterator<(K, V)> for Expressio
         Expression::Object(
             iter.into_iter()
                 .map(|(k, v)| (k.into(), v.into()))
-                .collect(),
+                .collect::<ObjectBuilder>()
+                .build(),
         )
     }
 }
@@ -287,7 +334,7 @@ impl Display for Expression {
 }
 
 /// Represents an object key.
-#[derive(Deserialize, Serialize, Debug, Clone, PartialEq, Eq)]
+#[derive(Deserialize, Serialize, Debug, Clone, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum ObjectKey {
     /// Represents an unquoted identifier used as object key.

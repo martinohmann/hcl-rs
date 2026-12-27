@@ -8,6 +8,7 @@ use crate::expr::Expression;
 use crate::util::{is_blank_line, leading_whitespace, LineStartTracker};
 use crate::{parser, Decor, Decorate, Decorated, Ident, RawString, Spanned};
 use std::fmt;
+use std::hash::{Hash, Hasher};
 use std::ops::{Deref, DerefMut, Range};
 use std::str::FromStr;
 
@@ -84,6 +85,12 @@ impl From<Vec<Element>> for StringTemplate {
 impl PartialEq for StringTemplate {
     fn eq(&self, other: &Self) -> bool {
         self.template == other.template
+    }
+}
+
+impl Hash for StringTemplate {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.template.hash(state);
     }
 }
 
@@ -249,7 +256,15 @@ impl PartialEq for HeredocTemplate {
             && self.template == other.template
             && self.indent == other.indent
             && self.indent_char == other.indent_char
-            && self.trailing == other.trailing
+    }
+}
+
+impl Hash for HeredocTemplate {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.delimiter.hash(state);
+        self.template.hash(state);
+        self.indent.hash(state);
+        self.indent_char.hash(state);
     }
 }
 
@@ -574,6 +589,12 @@ impl PartialEq for Template {
     }
 }
 
+impl Hash for Template {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.elements.hash(state);
+    }
+}
+
 impl fmt::Display for Template {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let mut state = EncodeState::new(f);
@@ -676,7 +697,7 @@ impl<'a> IntoIterator for &'a mut Template {
 }
 
 /// An element of an HCL template.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Element {
     /// A literal sequence of characters to include in the resulting string.
     Literal(Spanned<String>),
@@ -800,8 +821,15 @@ impl PartialEq for Interpolation {
     }
 }
 
+impl Hash for Interpolation {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.expr.hash(state);
+        self.strip.hash(state);
+    }
+}
+
 /// A template directive that allows for conditional template evaluation.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Directive {
     /// Represents a template `if` directive.
     If(IfDirective),
@@ -880,9 +908,17 @@ impl PartialEq for IfDirective {
     }
 }
 
+impl Hash for IfDirective {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.if_expr.hash(state);
+        self.else_expr.hash(state);
+        self.endif_expr.hash(state);
+    }
+}
+
 /// A type representing the `%{ if cond_expr }` sub-expression and the template that follows after
 /// it within an [`IfDirective`].
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Eq)]
 pub struct IfTemplateExpr {
     /// The condition expression.
     pub cond_expr: Expression,
@@ -924,9 +960,25 @@ impl IfTemplateExpr {
     }
 }
 
+impl PartialEq for IfTemplateExpr {
+    fn eq(&self, other: &Self) -> bool {
+        self.cond_expr == other.cond_expr
+            && self.template == other.template
+            && self.strip == other.strip
+    }
+}
+
+impl Hash for IfTemplateExpr {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.cond_expr.hash(state);
+        self.template.hash(state);
+        self.strip.hash(state);
+    }
+}
+
 /// A type representing the `%{ else }` sub-expression and the template that follows after it
 /// within an [`IfDirective`].
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Eq)]
 pub struct ElseTemplateExpr {
     /// The template that is included in the result string if the `if` branch's conditional
     /// expression evaluates to `false`.
@@ -977,8 +1029,21 @@ impl ElseTemplateExpr {
     }
 }
 
+impl PartialEq for ElseTemplateExpr {
+    fn eq(&self, other: &Self) -> bool {
+        self.template == other.template && self.strip == other.strip
+    }
+}
+
+impl Hash for ElseTemplateExpr {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.template.hash(state);
+        self.strip.hash(state);
+    }
+}
+
 /// A type representing the `%{ endif }` sub-expression within an [`IfDirective`].
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, Eq)]
 pub struct EndifTemplateExpr {
     /// The whitespace strip behaviour to use on the template elements preceeding and following
     /// after the `endif` marker.
@@ -1020,6 +1085,18 @@ impl EndifTemplateExpr {
     }
 }
 
+impl PartialEq for EndifTemplateExpr {
+    fn eq(&self, other: &Self) -> bool {
+        self.strip == other.strip
+    }
+}
+
+impl Hash for EndifTemplateExpr {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.strip.hash(state);
+    }
+}
+
 /// The template `for` directive is the template equivalent of the for expression, producing zero
 /// or more copies of its sub-template based on the elements of a collection.
 #[derive(Debug, Clone, Eq)]
@@ -1054,9 +1131,16 @@ impl PartialEq for ForDirective {
     }
 }
 
+impl Hash for ForDirective {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.for_expr.hash(state);
+        self.endfor_expr.hash(state);
+    }
+}
+
 /// A type representing the `%{ for key_var, value_var in collection_expr }` sub-expression and
 /// the template that follows after it within a [`ForDirective`].
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Eq)]
 pub struct ForTemplateExpr {
     /// Optional iterator key variable identifier.
     pub key_var: Option<Decorated<Ident>>,
@@ -1115,8 +1199,28 @@ impl ForTemplateExpr {
     }
 }
 
+impl PartialEq for ForTemplateExpr {
+    fn eq(&self, other: &Self) -> bool {
+        self.key_var == other.key_var
+            && self.value_var == other.value_var
+            && self.collection_expr == other.collection_expr
+            && self.template == other.template
+            && self.strip == other.strip
+    }
+}
+
+impl Hash for ForTemplateExpr {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.key_var.hash(state);
+        self.value_var.hash(state);
+        self.collection_expr.hash(state);
+        self.template.hash(state);
+        self.strip.hash(state);
+    }
+}
+
 /// A type representing the `%{ endfor }` sub-expression within a [`ForDirective`].
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, Eq)]
 pub struct EndforTemplateExpr {
     /// The whitespace strip behaviour to use on the template elements preceeding and following
     /// after the `endfor` marker.
@@ -1155,6 +1259,18 @@ impl EndforTemplateExpr {
     pub(crate) fn despan(&mut self, input: &str) {
         self.preamble.despan(input);
         self.trailing.despan(input);
+    }
+}
+
+impl PartialEq for EndforTemplateExpr {
+    fn eq(&self, other: &Self) -> bool {
+        self.strip == other.strip
+    }
+}
+
+impl Hash for EndforTemplateExpr {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.strip.hash(state);
     }
 }
 

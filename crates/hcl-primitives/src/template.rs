@@ -24,7 +24,7 @@ use alloc::string::String;
 ///
 /// For more details, check the section about template literals in the [HCL syntax
 /// specification](https://github.com/hashicorp/hcl/blob/main/hclsyntax/spec.md#template-literals).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum Strip {
     /// Don't strip adjacent spaces.
     #[default]

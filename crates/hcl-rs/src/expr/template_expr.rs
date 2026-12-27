@@ -8,7 +8,7 @@ use std::str::FromStr;
 /// This type wraps the raw template string representation. Refer to the documentation of the
 /// [`template`][`crate::template`] module if you need to parse and further evaluate the raw
 /// template.
-#[derive(Deserialize, Debug, Clone, PartialEq, Eq)]
+#[derive(Deserialize, Debug, Clone, PartialEq, Eq, Hash)]
 pub enum TemplateExpr {
     /// A quoted template expression is delimited by quote characters (`"`) and defines a template
     /// as a single-line expression with escape characters. The raw template string may contain
@@ -56,7 +56,7 @@ impl fmt::Display for TemplateExpr {
 
 /// A heredoc template expression is introduced by a `<<` sequence and defines a template via a
 /// multi-line sequence terminated by a user-chosen delimiter.
-#[derive(Deserialize, Debug, Clone, PartialEq, Eq)]
+#[derive(Deserialize, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Heredoc {
     /// The delimiter identifier that denotes the heredoc start and end.
     pub delimiter: Identifier,
@@ -87,7 +87,7 @@ impl Heredoc {
 }
 
 /// The strip behaviour for the template contained in the heredoc.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum HeredocStripMode {
     /// Do not strip leading whitespace.
     #[default]

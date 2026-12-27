@@ -303,14 +303,14 @@ impl ser::SerializeTupleVariant for SerializeExpressionTupleVariant {
 }
 
 pub(crate) struct SerializeExpressionMap {
-    map: Object<ObjectKey, Expression>,
+    map: ObjectBuilder,
     next_key: Option<ObjectKey>,
 }
 
 impl SerializeExpressionMap {
     pub(crate) fn new(len: Option<usize>) -> Self {
         SerializeExpressionMap {
-            map: Object::with_capacity(len.unwrap_or(0)),
+            map: ObjectBuilder::with_capacity(len.unwrap_or(0)),
             next_key: None,
         }
     }
@@ -340,7 +340,7 @@ impl ser::SerializeMap for SerializeExpressionMap {
     }
 
     fn end(self) -> Result<Self::Ok> {
-        Ok(Expression::Object(self.map))
+        Ok(Expression::Object(self.map.build()))
     }
 }
 
@@ -385,14 +385,14 @@ impl ser::SerializeStruct for SerializeExpressionStruct {
 
 pub(crate) struct SerializeExpressionStructVariant {
     name: ObjectKey,
-    map: Object<ObjectKey, Expression>,
+    map: ObjectBuilder,
 }
 
 impl SerializeExpressionStructVariant {
     pub(crate) fn new(variant: &'static str, len: usize) -> Self {
         SerializeExpressionStructVariant {
             name: ObjectKey::from(variant),
-            map: Object::with_capacity(len),
+            map: ObjectBuilder::with_capacity(len),
         }
     }
 }
@@ -412,7 +412,7 @@ impl ser::SerializeStructVariant for SerializeExpressionStructVariant {
 
     fn end(self) -> Result<Self::Ok> {
         let mut object = Object::with_capacity(1);
-        object.insert(self.name, self.map.into());
+        object.insert(self.name, Expression::Object(self.map.build()));
         Ok(Expression::Object(object))
     }
 }

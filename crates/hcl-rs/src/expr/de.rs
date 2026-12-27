@@ -148,6 +148,42 @@ impl<'de> de::Deserialize<'de> for Expression {
             }
         }
 
+        struct ObjectSeed;
+
+        impl<'de> de::DeserializeSeed<'de> for ObjectSeed {
+            type Value = Expression;
+
+            fn deserialize<D>(self, deserializer: D) -> Result<Self::Value, D::Error>
+            where
+                D: de::Deserializer<'de>,
+            {
+                deserializer.deserialize_map(ObjectVisitor)
+            }
+        }
+
+        struct ObjectVisitor;
+
+        impl<'de> de::Visitor<'de> for ObjectVisitor {
+            type Value = Expression;
+
+            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                f.write_str("an HCL object")
+            }
+
+            fn visit_map<V>(self, mut visitor: V) -> Result<Self::Value, V::Error>
+            where
+                V: de::MapAccess<'de>,
+            {
+                let mut object = ObjectBuilder::with_capacity(visitor.size_hint().unwrap_or(0));
+
+                while let Some((key, value)) = visitor.next_entry()? {
+                    object.insert(key, value);
+                }
+
+                Ok(Expression::Object(object.build()))
+            }
+        }
+
         struct ExpressionVisitor;
 
         impl<'de> de::Visitor<'de> for ExpressionVisitor {
@@ -212,17 +248,11 @@ impl<'de> de::Deserialize<'de> for Expression {
                 Ok(Expression::Array(vec))
             }
 
-            fn visit_map<V>(self, mut visitor: V) -> Result<Self::Value, V::Error>
+            fn visit_map<V>(self, visitor: V) -> Result<Self::Value, V::Error>
             where
                 V: de::MapAccess<'de>,
             {
-                let mut map = Object::with_capacity(visitor.size_hint().unwrap_or(0));
-
-                while let Some((key, value)) = visitor.next_entry()? {
-                    map.insert(key, value);
-                }
-
-                Ok(Expression::Object(map))
+                ObjectVisitor.visit_map(visitor)
             }
 
             fn visit_enum<A>(self, data: A) -> Result<Self::Value, A::Error>
@@ -235,7 +265,9 @@ impl<'de> de::Deserialize<'de> for Expression {
                     (Field::Number, v) => v.newtype_variant().map(Expression::Number),
                     (Field::String, v) => v.newtype_variant().map(Expression::String),
                     (Field::Array, v) => v.newtype_variant().map(Expression::Array),
-                    (Field::Object, v) => v.newtype_variant().map(Expression::Object),
+                    // Unlike the `Deserialize` implementation of `Object`, `ObjectSeed` builds
+                    // objects in linear time.
+                    (Field::Object, v) => v.newtype_variant_seed(ObjectSeed),
                     (Field::TemplateExpr, v) => v.newtype_variant().map(Expression::TemplateExpr),
                     (Field::Variable, v) => v.newtype_variant().map(Expression::Variable),
                     (Field::Traversal, v) => v.newtype_variant().map(Expression::Traversal),

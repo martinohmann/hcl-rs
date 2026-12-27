@@ -1,6 +1,7 @@
 use super::error::EvalResultExt;
 use super::template::TemplateKind;
 use super::*;
+use crate::expr::ObjectBuilder;
 use indexmap::map::Entry;
 use std::hash::Hash;
 
@@ -122,7 +123,7 @@ fn evaluate_nested_exprs(expr: &mut Expression, ctx: &Context) -> EvalResult<(),
 
     match expr {
         Expression::Array(array) => array.evaluate_in_place(ctx),
-        Expression::Object(object) => object.evaluate_in_place(ctx),
+        Expression::Object(object) => evaluate_object_in_place(object, ctx),
         Expression::Traversal(traversal) => traversal.evaluate_in_place(ctx),
         Expression::FuncCall(func_call) => func_call.evaluate_in_place(ctx),
         Expression::Parenthesis(expr) => expr.evaluate_in_place(ctx),
@@ -192,6 +193,33 @@ where
 
         res
     }
+}
+
+/// Like `Object::evaluate_in_place`, but rebuilds the object in linear time.
+///
+/// The keys of `Object<K, V>` are not required to implement `Hash`, so its `Evaluate`
+/// implementation has to insert every evaluated item into the new object, which takes quadratic
+/// time.
+fn evaluate_object_in_place(
+    object: &mut Object<ObjectKey, Expression>,
+    ctx: &Context,
+) -> EvalResult<(), Errors> {
+    let mut new_object = ObjectBuilder::with_capacity(object.len());
+
+    #[allow(clippy::manual_try_fold)]
+    let res = object
+        .drain(..)
+        .fold(Ok(()), |mut res, (mut key, mut value)| {
+            res = res
+                .add_errors(key.evaluate_in_place(ctx))
+                .add_errors(value.evaluate_in_place(ctx));
+            new_object.insert(key, value);
+            res
+        });
+
+    *object = new_object.build();
+
+    res
 }
 
 impl private::Sealed for ObjectKey {}

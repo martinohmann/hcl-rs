@@ -1,5 +1,6 @@
 use crate::expr::Expression;
 use crate::{Decor, Decorate, Decorated, Spanned};
+use std::hash::{Hash, Hasher};
 use std::ops::Range;
 
 // Re-exported for convenience.
@@ -41,6 +42,13 @@ impl UnaryOp {
 impl PartialEq for UnaryOp {
     fn eq(&self, other: &Self) -> bool {
         self.operator == other.operator && self.expr == other.expr
+    }
+}
+
+impl Hash for UnaryOp {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.operator.hash(state);
+        self.expr.hash(state);
     }
 }
 
@@ -87,6 +95,14 @@ impl PartialEq for BinaryOp {
         self.lhs_expr == other.lhs_expr
             && self.operator == other.operator
             && self.rhs_expr == other.rhs_expr
+    }
+}
+
+impl Hash for BinaryOp {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.lhs_expr.hash(state);
+        self.operator.hash(state);
+        self.rhs_expr.hash(state);
     }
 }
 

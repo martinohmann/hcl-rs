@@ -201,6 +201,41 @@ fn redefined_object_keys() {
               |
               = invalid object item; expected unique object key; found redefined object key"#}
     );
+
+    // Whitespace within keys is not considered, regardless of its position.
+    assert_error!(
+        "ident = { [1, ] = 1, [1,] = 2 }",
+        indoc! {r#"
+             --> HCL parse error in line 1, column 22
+              |
+            1 | ident = { [1, ] = 1, [1,] = 2 }
+              |                      ^---
+              |
+              = invalid object item; expected unique object key; found redefined object key"#}
+    );
+
+    // The order of object items is not considered.
+    assert_error!(
+        "ident = { ({a = 1, b = 2,}) = 1, ({b = 2, a = 1,}) = 2 }",
+        indoc! {r#"
+             --> HCL parse error in line 1, column 34
+              |
+            1 | ident = { ({a = 1, b = 2,}) = 1, ({b = 2, a = 1,}) = 2 }
+              |                                  ^---
+              |
+              = invalid object item; expected unique object key; found redefined object key"#}
+    );
+
+    assert_error!(
+        r#"ident = { "%{ if a }b%{ endif }" = 1, "%{if a}b%{endif}" = 2 }"#,
+        indoc! {r#"
+             --> HCL parse error in line 1, column 39
+              |
+            1 | ident = { "%{ if a }b%{ endif }" = 1, "%{if a}b%{endif}" = 2 }
+              |                                       ^---
+              |
+              = invalid object item; expected unique object key; found redefined object key"#}
+    );
 }
 
 // Builds the expected error with `message` at `column` of `line`.

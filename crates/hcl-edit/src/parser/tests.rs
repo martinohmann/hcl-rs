@@ -8,6 +8,8 @@ use crate::{
 };
 use indoc::indoc;
 use pretty_assertions::assert_eq;
+use std::time::Duration;
+use testdata::large::{object_inputs, with_timeout};
 use testdata::nesting::{binary_inputs, nested_inputs, with_small_stack};
 
 macro_rules! assert_roundtrip {
@@ -680,6 +682,22 @@ fn invalid_nested_operands_are_not_reparsed() {
             "parsing `{input}` took {elapsed:?}"
         );
     }
+}
+
+#[test]
+fn large_objects_are_parsed_in_linear_time() {
+    with_timeout(Duration::from_secs(30), || {
+        for (name, input) in object_inputs(20_000) {
+            let body = crate::parser::parse_body(&input)
+                .unwrap_or_else(|err| panic!("failed to parse object with {name}: {err}"));
+            let object = body.get_attribute("x").unwrap().value.as_object().unwrap();
+            assert_eq!(
+                object.len(),
+                20_000,
+                "unexpected length of object with {name}"
+            );
+        }
+    });
 }
 
 #[test]

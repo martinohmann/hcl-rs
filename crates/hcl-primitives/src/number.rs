@@ -139,19 +139,23 @@ impl Hash for N {
     where
         H: Hasher,
     {
-        match *self {
-            N::PosInt(n) => n.hash(h),
-            N::NegInt(n) => n.hash(h),
-            N::Float(n) => {
-                if n == 0.0f64 {
-                    // There are 2 zero representations, +0 and -0, which
-                    // compare equal but have different bits. We use the +0 hash
-                    // for both so that hash(+0) == hash(-0).
-                    0.0f64.to_bits().hash(h);
-                } else {
-                    n.to_bits().hash(h);
-                }
-            }
+        // Numbers of different variants are compared as f64 (see `coerce`), so all variants must be
+        // hashed as f64. Otherwise integers which compare equal to a float, like `u64::MAX` and
+        // 2^64, would have different hashes.
+        //
+        // Since integers which are not exactly representable as f64 are rounded, up to 2048
+        // distinct integers share the same hash. The `PartialEq` implementation is not transitive
+        // for those (e.g. `u64::MAX - 1 == 2^64 == u64::MAX`, but `u64::MAX - 1 != u64::MAX`), so
+        // this can only be avoided by comparing integers and floats exactly.
+        let n = self.to_f64();
+
+        if n == 0.0f64 {
+            // There are 2 zero representations, +0 and -0, which
+            // compare equal but have different bits. We use the +0 hash
+            // for both so that hash(+0) == hash(-0).
+            0.0f64.to_bits().hash(h);
+        } else {
+            n.to_bits().hash(h);
         }
     }
 }
@@ -521,6 +525,29 @@ mod tests {
             float!(-18_446_744_073_709_551_615.0),
             is_f64
         );
+    }
+
+    #[test]
+    fn equal_numbers_have_equal_hashes() {
+        fn hash(n: Number) -> u64 {
+            let mut hasher = std::hash::DefaultHasher::new();
+            n.hash(&mut hasher);
+            hasher.finish()
+        }
+
+        let pairs = [
+            (int!(1u64), int!(1u64)),
+            (int!(-1i64), int!(-1i64)),
+            (float!(1.5), float!(1.5)),
+            (float!(-0.0), int!(0u64)),
+            (int!(u64::MAX), float!(18_446_744_073_709_551_616.0)),
+            (int!(u64::MAX - 1), float!(18_446_744_073_709_551_616.0)),
+        ];
+
+        for (a, b) in pairs {
+            assert_eq!(a, b);
+            assert_eq!(hash(a), hash(b), "hashes of {a:?} and {b:?} differ");
+        }
     }
 
     #[test]

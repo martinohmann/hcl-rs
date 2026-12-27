@@ -6,7 +6,7 @@ use serde::Deserialize;
 pub use hcl_primitives::expr::{BinaryOperator, UnaryOperator};
 
 /// Operations apply a particular operator to either one or two expression terms.
-#[derive(Deserialize, Debug, PartialEq, Eq, Clone)]
+#[derive(Deserialize, Debug, PartialEq, Eq, Hash, Clone)]
 pub enum Operation {
     /// Represents an operation that applies an operator to a single expression.
     Unary(UnaryOp),
@@ -27,7 +27,7 @@ impl From<BinaryOp> for Operation {
 }
 
 /// An operation that applies an operator to one expression.
-#[derive(Deserialize, Debug, PartialEq, Eq, Clone)]
+#[derive(Deserialize, Debug, PartialEq, Eq, Hash, Clone)]
 pub struct UnaryOp {
     /// The unary operator to use on the expression.
     pub operator: UnaryOperator,
@@ -49,7 +49,7 @@ impl UnaryOp {
 }
 
 /// An operation that applies an operator to two expressions.
-#[derive(Deserialize, Debug, PartialEq, Eq, Clone)]
+#[derive(Deserialize, Debug, PartialEq, Eq, Hash, Clone)]
 pub struct BinaryOp {
     /// The expression on the left-hand-side of the operation.
     pub lhs_expr: Expression,

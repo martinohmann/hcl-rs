@@ -10,7 +10,7 @@ use core::str::FromStr;
 ///
 /// For more details, check the section about operations in the [HCL syntax
 /// specification](https://github.com/hashicorp/hcl/blob/main/hclsyntax/spec.md#operations).
-#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+#[derive(Debug, PartialEq, Eq, Hash, Clone, Copy)]
 pub enum UnaryOperator {
     /// Negate operator (`-`).
     Neg,
@@ -50,7 +50,7 @@ impl FromStr for UnaryOperator {
 ///
 /// For more details, check the section about operations in the [HCL syntax
 /// specification](https://github.com/hashicorp/hcl/blob/main/hclsyntax/spec.md#operations).
-#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+#[derive(Debug, PartialEq, Eq, Hash, Clone, Copy)]
 pub enum BinaryOperator {
     /// Equal operator (`==`).
     Eq,

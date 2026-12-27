@@ -1,7 +1,10 @@
 use crate::expr::Expression;
 use crate::{Decor, Decorate, Decorated, Ident, RawString, Span};
+use indexmap::map::{IndexMap, MutableKeys};
+use std::hash::{BuildHasher, Hash, Hasher, RandomState};
 use std::ops::{self, Range};
-use vecmap::map::{MutableKeys, VecMap};
+use std::sync::OnceLock;
+use vecmap::map::VecMap;
 
 /// An owning iterator over the entries of an `Object`.
 ///
@@ -31,7 +34,7 @@ pub type ObjectIterMut<'a> = Box<dyn Iterator<Item = (ObjectKeyMut<'a>, &'a mut 
 /// Type representing a HCL object.
 #[derive(Debug, Clone, Eq, Default)]
 pub struct Object {
-    items: VecMap<ObjectKey, ObjectValue>,
+    items: IndexMap<ObjectKey, ObjectValue>,
     trailing: RawString,
     decor: Decor,
     span: Option<Range<usize>>,
@@ -48,7 +51,7 @@ impl Object {
     #[inline]
     pub fn with_capacity(capacity: usize) -> Self {
         Object {
-            items: VecMap::with_capacity(capacity),
+            items: IndexMap::with_capacity(capacity),
             ..Default::default()
         }
     }
@@ -129,7 +132,7 @@ impl Object {
     /// preserving their relative order. **This perturbs the index of all of those elements!**
     #[inline]
     pub fn remove(&mut self, key: &ObjectKey) -> Option<ObjectValue> {
-        self.items.remove(key)
+        self.items.shift_remove(key)
     }
 
     /// Remove and return the key-value pair equivalent to `key`.
@@ -138,7 +141,7 @@ impl Object {
     /// preserving their relative order. **This perturbs the index of all of those elements!**
     #[inline]
     pub fn remove_entry(&mut self, key: &ObjectKey) -> Option<(ObjectKey, ObjectValue)> {
-        self.items.remove_entry(key)
+        self.items.shift_remove_entry(key)
     }
 
     /// An iterator visiting all key-value pairs in insertion order. The iterator element type is
@@ -184,14 +187,33 @@ impl Object {
 
 impl PartialEq for Object {
     fn eq(&self, other: &Self) -> bool {
-        self.items == other.items && self.trailing == other.trailing
+        self.items == other.items
+    }
+}
+
+impl Hash for Object {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        // Objects are equal regardless of the order of their items, so the item hashes are combined
+        // in an order-independent way. The items are hashed with a randomly seeded hasher, which
+        // makes it impossible to craft objects with colliding hashes.
+        static ITEM_HASHER: OnceLock<RandomState> = OnceLock::new();
+        let item_hasher = ITEM_HASHER.get_or_init(RandomState::new);
+
+        let items_hash = self
+            .items
+            .iter()
+            .map(|item| item_hasher.hash_one(item))
+            .fold(0, u64::wrapping_add);
+
+        self.items.len().hash(state);
+        items_hash.hash(state);
     }
 }
 
 impl From<VecMap<ObjectKey, ObjectValue>> for Object {
     fn from(items: VecMap<ObjectKey, ObjectValue>) -> Self {
         Object {
-            items,
+            items: items.into_iter().collect(),
             ..Default::default()
         }
     }
@@ -264,7 +286,7 @@ impl<'a> IntoIterator for &'a mut Object {
 }
 
 /// Represents an object key.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ObjectKey {
     /// Represents an unquoted identifier used as object key.
     Ident(Decorated<Ident>),
@@ -369,7 +391,7 @@ impl Span for ObjectKeyMut<'_> {
 }
 
 /// Represents the assignment operator between an object key and its value.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ObjectValueAssignment {
     /// Colon (`:`) assignment operator.
     Colon,
@@ -379,7 +401,7 @@ pub enum ObjectValueAssignment {
 }
 
 /// Represents the character that terminates an object value.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ObjectValueTerminator {
     /// No terminator.
     None,
@@ -391,7 +413,7 @@ pub enum ObjectValueTerminator {
 }
 
 /// Represents an object value together with it's assignment operator and value terminator.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ObjectValue {
     expr: Expression,
     assignment: ObjectValueAssignment,

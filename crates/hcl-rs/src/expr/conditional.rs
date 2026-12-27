@@ -3,7 +3,7 @@ use serde::Deserialize;
 
 /// The conditional operator allows selecting from one of two expressions based on the outcome of a
 /// boolean expression.
-#[derive(Deserialize, Debug, PartialEq, Eq, Clone)]
+#[derive(Deserialize, Debug, PartialEq, Eq, Hash, Clone)]
 pub struct Conditional {
     /// A condition expression that evaluates to a boolean value.
     pub cond_expr: Expression,

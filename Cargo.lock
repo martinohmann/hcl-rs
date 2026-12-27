@@ -436,6 +436,7 @@ version = "0.10.3"
 dependencies = [
  "fnv",
  "hcl-primitives",
+ "indexmap",
  "indoc",
  "pratt",
  "pretty_assertions",

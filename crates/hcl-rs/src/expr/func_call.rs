@@ -5,7 +5,7 @@ use serde::Deserialize;
 use std::fmt;
 
 /// Type representing a (potentially namespaced) function name.
-#[derive(Deserialize, Debug, Clone, PartialEq, Eq)]
+#[derive(Deserialize, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct FuncName {
     /// The function's namespace components, if any.
     pub namespace: Vec<Identifier>,
@@ -59,7 +59,7 @@ impl fmt::Display for FuncName {
 }
 
 /// Represents a function call expression with zero or more arguments.
-#[derive(Deserialize, Debug, Clone, PartialEq, Eq)]
+#[derive(Deserialize, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct FuncCall {
     /// The function name.
     pub name: FuncName,
