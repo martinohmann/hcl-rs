@@ -216,6 +216,26 @@ fn eval_for_expr() {
 }
 
 #[test]
+fn eval_for_over_object_in_key_order() {
+    // As per the HCL spec, object elements are visited in the lexicographic order of their keys,
+    // regardless of the order in which they are written.
+    let input = indoc! {r#"
+        keys    = [for k, v in {b = 1, c = 3, a = 2} : k]
+        values  = [for v in {b = 1, c = 3, a = 2} : v]
+        grouped = {for k, v in {b = 1, c = 3, a = 2} : "x" => v...}
+        tmpl    = "%{for k, v in {b = 1, c = 3, a = 2}}${k}${v}%{endfor}"
+    "#};
+
+    let value: Value = hcl::eval::from_str(input, &Context::new()).unwrap();
+    let object = value.as_object().unwrap();
+
+    assert_eq!(object["keys"], Value::from_iter(["a", "b", "c"]));
+    assert_eq!(object["values"], Value::from_iter([2, 1, 3]));
+    assert_eq!(object["grouped"], Value::from_iter([("x", vec![2, 1, 3])]));
+    assert_eq!(object["tmpl"], Value::from("a2b1c3"));
+}
+
+#[test]
 fn eval_traversal() {
     use TraversalOperator::*;
 
