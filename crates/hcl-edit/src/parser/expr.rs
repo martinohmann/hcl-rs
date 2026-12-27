@@ -77,7 +77,21 @@ fn expr_term_with_state<'i>(
 ) -> impl ModalParser<Input<'i>, Expression, ContextError> + '_ {
     move |input: &mut Input<'i>| {
         let state = state.clone();
-        expr_term_inner(&state).parse_next(input)?;
+        expr_term_inner(&state, false).parse_next(input)?;
+        Ok(state.into_inner().into_expr())
+    }
+}
+
+/// Parses the operand of a unary operator.
+///
+/// Like [`expr_term_with_state`], but fails if a traversal operator following the operand fails to
+/// parse, see [`traversal`].
+fn unary_operand<'i>(
+    state: &RefCell<ExprParseState>,
+) -> impl ModalParser<Input<'i>, Expression, ContextError> + '_ {
+    move |input: &mut Input<'i>| {
+        let state = state.clone();
+        expr_term_inner(&state, true).parse_next(input)?;
         Ok(state.into_inner().into_expr())
     }
 }
@@ -88,7 +102,7 @@ fn expr_inner<'i>(
     move |input: &mut Input<'i>| {
         let start = input.current_token_start();
 
-        expr_term_inner(state).parse_next(input)?;
+        expr_term_inner(state, false).parse_next(input)?;
 
         loop {
             let checkpoint = input.checkpoint();
@@ -96,51 +110,65 @@ fn expr_inner<'i>(
             // if we encounter conditional. We'll rewind the parser if none follows.
             let suffix = ws_or_sp(state).span().parse_next(input)?;
 
-            // Peek the next two bytes to identify the following operation, if any.
-            match peek(take::<_, _, ContextError>(2usize)).parse_next(input) {
-                // Conditional.
-                Ok(b) if b.starts_with('?') => {
-                    state.borrow_mut().on_ws(suffix);
-                    return conditional(state)
-                        .span()
-                        .map(|span| state.borrow_mut().on_span(start..span.end))
-                        .parse_next(input);
-                }
-                // Binary operations.
-                //
-                // Note: `//` and `/*` are comment starts. Do not mistakenly parse a `/` as binary
-                // division operator.
-                //
-                // Also, matching a single `=` is ambiguous as it could also be an object
-                // key-value separator, so we'll need to match on `==`.
-                //
+            if peek_conditional(input) {
+                state.borrow_mut().on_ws(suffix);
+                return conditional(state)
+                    .span()
+                    .map(|span| state.borrow_mut().on_span(start..span.end))
+                    .parse_next(input);
+            }
+
+            if peek_binary_operator(input) {
                 // After the binary operations are consumed, the loop is entered again to consume
                 // a potentially following conditional.
-                Ok(b)
-                    if !(b == "//" || b == "/*")
-                        && (b == "=="
-                            || b.starts_with([
-                                '!', '<', '>', '+', '-', '*', '/', '%', '&', '|',
-                            ])) =>
-                {
-                    input.reset(&checkpoint);
-                    binary_ops(state)
-                        .span()
-                        .map(|span| state.borrow_mut().on_span(start..span.end))
-                        .parse_next(input)?;
-                }
+                input.reset(&checkpoint);
+                binary_ops(state)
+                    .span()
+                    .map(|span| state.borrow_mut().on_span(start..span.end))
+                    .parse_next(input)?;
+            } else {
                 // None of the above matched or we hit the end of input.
-                _ => {
-                    input.reset(&checkpoint);
-                    return Ok(());
-                }
+                input.reset(&checkpoint);
+                return Ok(());
             }
         }
     }
 }
 
+/// Returns `true` if the next two bytes start a conditional.
+fn peek_conditional(input: &mut Input) -> bool {
+    peek(take::<_, _, ContextError>(2usize))
+        .parse_next(input)
+        .is_ok_and(|b: &str| b.starts_with('?'))
+}
+
+/// Returns `true` if the next two bytes start a binary operator.
+fn peek_binary_operator(input: &mut Input) -> bool {
+    // Note: `//` and `/*` are comment starts. Do not mistakenly parse a `/` as binary division
+    // operator.
+    //
+    // Also, matching a single `=` is ambiguous as it could also be an object key-value separator,
+    // so we'll need to match on `==`.
+    peek(take::<_, _, ContextError>(2usize))
+        .parse_next(input)
+        .is_ok_and(|b: &str| {
+            !(b == "//" || b == "/*")
+                && (b == "==" || b.starts_with(['!', '<', '>', '+', '-', '*', '/', '%', '&', '|']))
+        })
+}
+
+/// Returns `true` if the next two bytes start a traversal operator.
+fn peek_traversal_operator(input: &mut Input) -> bool {
+    // The sequence `..` might introduce a `...` operator within a for object expr or after the
+    // last argument of a function call, do not mistakenly parse it as a `.` traversal operator.
+    peek(take::<_, _, ContextError>(2usize))
+        .parse_next(input)
+        .is_ok_and(|b: &str| b != ".." && b.starts_with(['.', '[']))
+}
+
 fn expr_term_inner<'i>(
     state: &RefCell<ExprParseState>,
+    unary_operand: bool,
 ) -> impl ModalParser<Input<'i>, (), ContextError> + '_ {
     move |input: &mut Input<'i>| {
         let start = input.current_token_start();
@@ -177,25 +205,16 @@ fn expr_term_inner<'i>(
         // we encounter a traversal. We'll rewind the parser if none follows.
         let suffix = ws_or_sp(state).span().parse_next(input)?;
 
-        // Peek the next two bytes to identify the following operation, if any.
-        match peek(take::<_, _, ContextError>(2usize)).parse_next(input) {
-            // Traversal operator.
-            //
-            // The sequence `..` might introduce a `...` operator within a for object expr
-            // or after the last argument of a function call, do not mistakenly parse it as
-            // a `.` traversal operator.
-            Ok(b) if b != ".." && b.starts_with(['.', '[']) => {
-                state.borrow_mut().on_ws(suffix);
-                traversal(state)
-                    .span()
-                    .map(|span| state.borrow_mut().on_span(start..span.end))
-                    .parse_next(input)
-            }
-            // None of the above matched or we hit the end of input.
-            _ => {
-                input.reset(&checkpoint);
-                Ok(())
-            }
+        if peek_traversal_operator(input) {
+            state.borrow_mut().on_ws(suffix);
+            traversal(state, unary_operand)
+                .span()
+                .map(|span| state.borrow_mut().on_span(start..span.end))
+                .parse_next(input)
+        } else {
+            // No traversal follows or we hit the end of input.
+            input.reset(&checkpoint);
+            Ok(())
         }
     }
 }
@@ -249,21 +268,55 @@ fn neg_number<'i>(
     }
 }
 
+/// Parses a chain of traversal operators.
+///
+/// Any operator but the first one which fails to parse ends the chain before it. However, if
+/// `unary_operand` is `true`, the error of the failed operator is returned instead if the caller
+/// would attempt to parse it again: after the operand of a unary operator, the enclosing
+/// [`expr_term_inner`] parses a following traversal operator, which fails the same way. Repeating
+/// that work for nested unary operators doubles the parse time with every nesting level.
 fn traversal<'i>(
     state: &RefCell<ExprParseState>,
+    unary_operand: bool,
 ) -> impl ModalParser<Input<'i>, (), ContextError> + '_ {
     move |input: &mut Input<'i>| {
-        repeat(
-            1..,
-            prefix_decorated(
-                ws_or_sp(state),
-                // A `..` may indicate a for object expr containing a `...`, ensure there isn't a
-                // subsequent `.` traversal operator and backtrack if there is.
-                preceded(not(".."), traversal_operator.map(Decorated::new)),
-            ),
-        )
-        .map(|operators| state.borrow_mut().on_traversal(operators))
-        .parse_next(input)
+        let mut operator = prefix_decorated(
+            ws_or_sp(state),
+            // A `..` may indicate a for object expr containing a `...`, ensure there isn't a
+            // subsequent `.` traversal operator and backtrack if there is.
+            preceded(not(".."), traversal_operator.map(Decorated::new)),
+        );
+
+        let mut operators = vec![operator.parse_next(input)?];
+
+        loop {
+            let checkpoint = input.checkpoint();
+
+            match operator.parse_next(input) {
+                Ok(op) => operators.push(op),
+                Err(ErrMode::Backtrack(err)) => {
+                    let failed = input.checkpoint();
+                    input.reset(&checkpoint);
+
+                    if unary_operand {
+                        ws_or_sp(state).parse_next(input)?;
+
+                        if peek_traversal_operator(input) {
+                            input.reset(&failed);
+                            return Err(ErrMode::Backtrack(err));
+                        }
+
+                        input.reset(&checkpoint);
+                    }
+
+                    break;
+                }
+                Err(err) => return Err(err),
+            }
+        }
+
+        state.borrow_mut().on_traversal(operators);
+        Ok(())
     }
 }
 
@@ -304,7 +357,7 @@ fn unary_op<'i>(
     move |input: &mut Input<'i>| {
         (
             spanned(unary_operator.map(Spanned::new)),
-            prefix_decorated(ws_or_sp(state), nested(expr_term_with_state(state))),
+            prefix_decorated(ws_or_sp(state), nested(unary_operand(state))),
         )
             .map(|(operator, expr)| {
                 state
@@ -333,10 +386,34 @@ fn binary_ops<'i>(
         loop {
             let checkpoint = input.checkpoint();
 
-            match binary_op(state, input, ops.len() + 1) {
-                Ok(op) => ops.push(op),
+            let (operator, operator_start) = match binary_operator_decorated(state, input) {
+                Ok(operator) => operator,
                 // No further binary operation follows, rewind to the end of the last one.
                 Err(ErrMode::Backtrack(_)) if !ops.is_empty() => {
+                    input.reset(&checkpoint);
+                    break;
+                }
+                Err(err) => return Err(err),
+            };
+
+            match expr_term_with_state(state).parse_next(input) {
+                Ok(expr) => {
+                    nesting::check_operator_depth(input, ops.len() + 1, &operator_start)?;
+                    ops.push((operator, expr));
+                }
+                Err(ErrMode::Backtrack(err)) if !ops.is_empty() => {
+                    // The chain ends before an operator whose operand fails to parse. However, if
+                    // `expr_inner` would parse that operator and operand again, which fails the
+                    // same way, return the error right away. Repeating that work for nested
+                    // operands doubles the parse time with every nesting level.
+                    let failed = input.checkpoint();
+                    input.reset(&operator_start);
+
+                    if peek_binary_operator(input) {
+                        input.reset(&failed);
+                        return Err(ErrMode::Backtrack(err));
+                    }
+
                     input.reset(&checkpoint);
                     break;
                 }
@@ -353,12 +430,12 @@ fn binary_ops<'i>(
     }
 }
 
-/// Parses the `operators`th binary operator of a chain and the expression term following it.
-fn binary_op(
+/// Parses a binary operator of a chain including its surrounding whitespace and returns it along
+/// with a checkpoint at its start.
+fn binary_operator_decorated<'i>(
     state: &RefCell<ExprParseState>,
-    input: &mut Input,
-    operators: usize,
-) -> ModalResult<(Decorated<BinaryOperator>, Expression)> {
+    input: &mut Input<'i>,
+) -> ModalResult<(Decorated<BinaryOperator>, <Input<'i> as Stream>::Checkpoint)> {
     let prefix = ws_or_sp(state).span().parse_next(input)?;
     let operator_start = input.checkpoint();
     let mut operator = spanned(binary_operator.map(Decorated::new)).parse_next(input)?;
@@ -368,9 +445,7 @@ fn binary_op(
     decor.set_prefix(RawString::from_span(prefix));
     decor.set_suffix(RawString::from_span(suffix));
 
-    let expr = expr_term_with_state(state).parse_next(input)?;
-    nesting::check_operator_depth(input, operators, &operator_start)?;
-    Ok((operator, expr))
+    Ok((operator, operator_start))
 }
 
 fn binary_operator(input: &mut Input) -> ModalResult<BinaryOperator> {
