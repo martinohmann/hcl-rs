@@ -8,7 +8,6 @@ const EQUAL_EXPRS: &[&[&str]] = &[
     &["(null)", "( null /* c */ )"],
     &["(true)", "( true // c\n)"],
     &["1", "1.0", "1e0", "10e-1"],
-    &["18446744073709551615", "18446744073709551616"],
     &["(\"a\")", "( \"a\" # c\n)"],
     &["[1, 2]", "[ 1 , 2 ]", "[1, /* c */ 2]"],
     &["[1, 2,]", "[ 1,2,]", "[1, 2, ]", "[1, 2, /* c */]"],
@@ -44,6 +43,14 @@ const EQUAL_EXPRS: &[&[&str]] = &[
     ],
 ];
 
+/// Expressions which are not necessarily equal to each other. Their keys must have equal hashes
+/// if they compare equal.
+const OTHER_EXPRS: &[&str] = &[
+    "18446744073709551614",
+    "18446744073709551615",
+    "18446744073709551616",
+];
+
 fn hash<T: Hash>(value: &T) -> u64 {
     // The hashes are only compared within a single test run, so the random seed does not matter.
     thread_local!(static STATE: RandomState = RandomState::new());
@@ -54,6 +61,7 @@ fn object_keys() -> Vec<ObjectKey> {
     let mut keys: Vec<ObjectKey> = EQUAL_EXPRS
         .iter()
         .flat_map(|group| group.iter())
+        .chain(OTHER_EXPRS)
         .flat_map(|input| {
             let expr = parser::parse_expr(input)
                 .unwrap_or_else(|err| panic!("failed to parse `{input}`: {err}"));

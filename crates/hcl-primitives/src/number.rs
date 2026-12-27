@@ -535,18 +535,25 @@ mod tests {
             hasher.finish()
         }
 
-        let pairs = [
-            (int!(1u64), int!(1u64)),
-            (int!(-1i64), int!(-1i64)),
-            (float!(1.5), float!(1.5)),
-            (float!(-0.0), int!(0u64)),
-            (int!(u64::MAX), float!(18_446_744_073_709_551_616.0)),
-            (int!(u64::MAX - 1), float!(18_446_744_073_709_551_616.0)),
+        let numbers = [
+            int!(0u64),
+            int!(1u64),
+            int!(-1i64),
+            int!(i64::MIN),
+            int!(u64::MAX - 1),
+            int!(u64::MAX),
+            float!(-0.0),
+            float!(1.5),
+            float!(-9_223_372_036_854_777_856.0),
+            float!(18_446_744_073_709_551_616.0),
         ];
 
-        for (a, b) in pairs {
-            assert_eq!(a, b);
-            assert_eq!(hash(a), hash(b), "hashes of {a:?} and {b:?} differ");
+        for a in numbers {
+            for b in numbers {
+                if a == b {
+                    assert_eq!(hash(a), hash(b), "hashes of {a:?} and {b:?} differ");
+                }
+            }
         }
     }
 

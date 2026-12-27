@@ -8,7 +8,6 @@ use std::hash::{BuildHasher, Hash, RandomState};
 const EQUAL_EXPRS: &[&[&str]] = &[
     &["(null)", "( null )"],
     &["1", "1.0", "1e0"],
-    &["18446744073709551615", "18446744073709551616"],
     &["\"a\"", "\"a\""],
     &["[1, 2]", "[ 1 , 2, ]"],
     &[
@@ -35,6 +34,14 @@ const EQUAL_EXPRS: &[&[&str]] = &[
     ],
 ];
 
+/// Expressions which are not necessarily equal to each other. Their keys must have equal hashes
+/// if they compare equal.
+const OTHER_EXPRS: &[&str] = &[
+    "18446744073709551614",
+    "18446744073709551615",
+    "18446744073709551616",
+];
+
 fn hash<T: Hash>(value: &T) -> u64 {
     // The hashes are only compared within a single test run, so the random seed does not matter.
     thread_local!(static STATE: RandomState = RandomState::new());
@@ -52,6 +59,7 @@ fn equal_object_keys_have_equal_hashes() {
     let mut keys: Vec<ObjectKey> = EQUAL_EXPRS
         .iter()
         .flat_map(|group| group.iter())
+        .chain(OTHER_EXPRS)
         .map(|input| ObjectKey::Expression(convert(input)))
         .collect();
 
