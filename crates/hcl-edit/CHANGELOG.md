@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.10.2](https://github.com/martinohmann/hcl-rs/compare/hcl-edit-v0.10.1...hcl-edit-v0.10.2) - 2026-12-27
+
+### Fixed
+
+- apply strip markers like hclsyntax in heredocs and quoted strings ([#605](https://github.com/martinohmann/hcl-rs/pull/605))
+- *(hcl-edit)* preserve tab indentation of indented heredocs ([#601](https://github.com/martinohmann/hcl-rs/pull/601))
+- *(hcl-edit)* preserve CRLF after heredoc opening delimiter ([#599](https://github.com/martinohmann/hcl-rs/pull/599))
+- *(hcl-edit)* unescape literals within directives of quoted string templates ([#598](https://github.com/martinohmann/hcl-rs/pull/598))
+- *(hcl-edit)* round-trip indented heredocs and match Terraform's dedent ([#590](https://github.com/martinohmann/hcl-rs/pull/590))
+
 ## [0.10.1](https://github.com/martinohmann/hcl-rs/compare/hcl-edit-v0.10.0...hcl-edit-v0.10.1) - 2026-12-04
 
 ### Fixed
