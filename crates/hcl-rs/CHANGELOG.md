@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.20.4](https://github.com/martinohmann/hcl-rs/compare/hcl-rs-v0.20.3...hcl-rs-v0.20.4) - 2026-12-27
+
+### Other
+
+- updated the following local packages: hcl-edit
+
 ## [0.20.3](https://github.com/martinohmann/hcl-rs/compare/hcl-rs-v0.20.2...hcl-rs-v0.20.3) - 2026-12-27
 
 ### Fixed

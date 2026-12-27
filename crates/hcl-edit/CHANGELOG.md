@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.10.3](https://github.com/martinohmann/hcl-rs/compare/hcl-edit-v0.10.2...hcl-edit-v0.10.3) - 2026-12-27
+
+### Fixed
+
+- *(hcl-edit)* avoid exponential parse time on invalid nested operands ([#607](https://github.com/martinohmann/hcl-rs/pull/607))
+
 ## [0.10.2](https://github.com/martinohmann/hcl-rs/compare/hcl-edit-v0.10.1...hcl-edit-v0.10.2) - 2026-12-27
 
 ### Fixed
