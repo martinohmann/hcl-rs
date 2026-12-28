@@ -87,8 +87,19 @@ fn evaluate_splat(
 }
 
 fn evaluate_index_expr(value: Value, index_expr: &Expression, ctx: &Context) -> EvalResult<Value> {
+    // The index is converted to the key type of the collection: a string for objects and a number
+    // for arrays.
     match index_expr.evaluate(ctx)? {
-        Value::String(name) => evaluate_object_value(value, &name, ctx),
+        Value::String(name) => match name.parse::<usize>() {
+            Ok(index) if value.is_array() => evaluate_array_value(value, index, ctx),
+            _ => evaluate_object_value(value, &name, ctx),
+        },
+        Value::Number(num) if value.is_object() => {
+            evaluate_object_value(value, &num.to_string(), ctx)
+        }
+        Value::Bool(boolean) if value.is_object() => {
+            evaluate_object_value(value, &boolean.to_string(), ctx)
+        }
         Value::Number(num) => match num.as_u64() {
             Some(index) => evaluate_array_value(value, index as usize, ctx),
             None => Err(ctx.error(Error::unexpected(num, "an unsigned integer"))),

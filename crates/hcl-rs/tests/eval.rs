@@ -832,3 +832,27 @@ fn interpolation_unwrapping() {
         Value::from("true"),
     );
 }
+
+#[test]
+fn eval_index_converts_key_to_collection_type() {
+    use TraversalOperator::Index;
+
+    assert_eval(
+        Traversal::new(
+            hcl::expression!({ "1" = "a" }),
+            [Index(Expression::from(1))],
+        ),
+        Value::from("a"),
+    );
+    assert_eval(
+        Traversal::new(
+            hcl::expression!({ "true" = "a" }),
+            [Index(Expression::from(true))],
+        ),
+        Value::from("a"),
+    );
+    assert_eval(
+        Traversal::new(hcl::expression!(["a", "b"]), [Index(Expression::from("1"))]),
+        Value::from("b"),
+    );
+}
