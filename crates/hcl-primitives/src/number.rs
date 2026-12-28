@@ -64,6 +64,18 @@ impl N {
         }
     }
 
+    // Converts an integer result, falling back to a float if it does not fit into a `u64` or `i64`.
+    fn from_i128(value: i128) -> N {
+        if let Ok(value) = u64::try_from(value) {
+            N::PosInt(value)
+        } else if let Ok(value) = i64::try_from(value) {
+            N::NegInt(value)
+        } else {
+            #[allow(clippy::cast_precision_loss)]
+            N::Float(value as f64)
+        }
+    }
+
     fn as_i64(&self) -> Option<i64> {
         match *self {
             N::PosInt(n) => i64::try_from(n).ok(),
@@ -185,25 +197,13 @@ impl Neg for N {
     }
 }
 
-// Converts an integer result, falling back to a float if it does not fit into a `u64` or `i64`.
-fn from_i128(value: i128) -> N {
-    if let Ok(value) = u64::try_from(value) {
-        N::PosInt(value)
-    } else if let Ok(value) = i64::try_from(value) {
-        N::NegInt(value)
-    } else {
-        #[allow(clippy::cast_precision_loss)]
-        N::Float(value as f64)
-    }
-}
-
 impl Add for N {
     type Output = N;
 
     fn add(self, rhs: Self) -> Self::Output {
         match coerce(self, rhs) {
-            CoerceResult::PosInt(a, b) => from_i128(i128::from(a) + i128::from(b)),
-            CoerceResult::NegInt(a, b) => from_i128(i128::from(a) + i128::from(b)),
+            CoerceResult::PosInt(a, b) => N::from_i128(i128::from(a) + i128::from(b)),
+            CoerceResult::NegInt(a, b) => N::from_i128(i128::from(a) + i128::from(b)),
             CoerceResult::Float(a, b) => N::from_finite_f64(a + b),
         }
     }
@@ -214,7 +214,7 @@ impl Sub for N {
 
     fn sub(self, rhs: Self) -> Self::Output {
         match coerce(self, rhs) {
-            CoerceResult::PosInt(a, b) => from_i128(i128::from(a) - i128::from(b)),
+            CoerceResult::PosInt(a, b) => N::from_i128(i128::from(a) - i128::from(b)),
             CoerceResult::NegInt(a, b) => N::from(a - b),
             CoerceResult::Float(a, b) => N::from_finite_f64(a - b),
         }
@@ -231,7 +231,7 @@ impl Mul for N {
                 #[allow(clippy::cast_precision_loss)]
                 None => N::Float((u128::from(a) * u128::from(b)) as f64),
             },
-            CoerceResult::NegInt(a, b) => from_i128(i128::from(a) * i128::from(b)),
+            CoerceResult::NegInt(a, b) => N::from_i128(i128::from(a) * i128::from(b)),
             CoerceResult::Float(a, b) => N::from_finite_f64(a * b),
         }
     }
