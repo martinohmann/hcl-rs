@@ -443,6 +443,73 @@ fn heredoc_prefix_delimiter() {
 }
 
 #[test]
+fn heredoc_not_closed_by_delimiter_prefix_lines() {
+    // Lines that merely start with the delimiter (followed by non-space
+    // content) are heredoc content, not the closing delimiter. Only a line
+    // consisting of the delimiter alone (plus surrounding spaces) closes
+    // the heredoc (issue #609).
+    for false_close in ["A /*", "A # comment", "A }", "A,", "A.b"] {
+        let input = format!("x = <<A\nfoo\n{false_close}\nA\nb = 1\n# */\n");
+        let parsed = parse_complete(&input, body).unwrap();
+        assert!(
+            parsed.get_attribute("x").is_some(),
+            "attribute `x` missing for `{input:?}`"
+        );
+        assert!(
+            parsed.get_attribute("b").is_some(),
+            "attribute `b` must survive the heredoc for `{input:?}`"
+        );
+        assert_roundtrip!(&input, body);
+    }
+}
+
+#[test]
+fn heredoc_closed_by_delimiter_line_only() {
+    let inputs = [
+        // Delimiter alone on its own line.
+        "x = <<A\nfoo\nA\nb = 1\n",
+        // Trailing spaces after the delimiter.
+        "x = <<A\nfoo\nA   \nb = 1\n",
+        // Leading and trailing spaces with an indented heredoc.
+        "x = <<-A\n  foo\n  A  \nb = 1\n",
+        // Empty heredoc.
+        "x = <<A\nA\nb = 1\n",
+        // Several heredocs in a row.
+        "a = <<A\nfoo\nA\nb = <<B\nbar\nB\nc = 1\n",
+        // Delimiter not at the start of a line is content.
+        "x = <<A\nfoo A /*\nA\nb = 1\n",
+        // CRLF line endings, with a false-close line as content.
+        "x = <<A\r\nfoo\r\nA /*\r\nA\nb = 1\n",
+        // CRLF with trailing spaces after the closing delimiter.
+        "x = <<A\r\nfoo\r\nA  \nb = 1\n",
+    ];
+
+    for input in inputs {
+        assert_roundtrip!(input, body);
+    }
+
+    // A CRLF closing line ending parses as well. Its rendering is not
+    // byte-identical upstream, so there is no roundtrip assertion for it.
+    let parsed = parse_complete("x = <<A\r\nfoo\r\nA\r\nb = 1\r\n", body).unwrap();
+    assert!(parsed.get_attribute("x").is_some());
+    assert!(parsed.get_attribute("b").is_some());
+}
+
+#[test]
+fn heredoc_delimiter_at_eof() {
+    // A closing delimiter at the very end of input (without a trailing
+    // newline) remains accepted for backwards compatibility.
+    for input in ["x = <<A\nfoo\nA", "x = <<A\nfoo\nA   "] {
+        let parsed = parse_complete(input, body).unwrap();
+        assert!(
+            parsed.get_attribute("x").is_some(),
+            "attribute `x` missing for `{input:?}`"
+        );
+        assert_roundtrip!(input, body);
+    }
+}
+
+#[test]
 fn invalid_exprs() {
     let inputs = [
         "{ , }",
