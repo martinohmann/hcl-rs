@@ -111,13 +111,24 @@ impl N {
     }
 }
 
+#[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
+fn cmp_int_float(int: i128, float: f64) -> Option<Ordering> {
+    if float.is_nan() {
+        return None;
+    }
+
+    // The cast truncates toward zero. If it saturates, it cannot tie a u64 or i64.
+    let truncated = float as i128;
+    match int.cmp(&truncated) {
+        // In a tie, the truncated float converts back exactly, so compare the remainder.
+        Ordering::Equal => (truncated as f64).partial_cmp(&float),
+        ordering => Some(ordering),
+    }
+}
+
 impl PartialEq for N {
     fn eq(&self, other: &Self) -> bool {
-        match coerce(*self, *other) {
-            CoerceResult::PosInt(a, b) => a == b,
-            CoerceResult::NegInt(a, b) => a == b,
-            CoerceResult::Float(a, b) => a == b,
-        }
+        self.partial_cmp(other) == Some(Ordering::Equal)
     }
 }
 
@@ -126,10 +137,17 @@ impl Eq for N {}
 
 impl PartialOrd for N {
     fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        match coerce(*self, *other) {
-            CoerceResult::PosInt(a, b) => a.partial_cmp(&b),
-            CoerceResult::NegInt(a, b) => a.partial_cmp(&b),
-            CoerceResult::Float(a, b) => a.partial_cmp(&b),
+        match (*self, *other) {
+            (N::PosInt(a), N::PosInt(b)) => a.partial_cmp(&b),
+            (N::NegInt(a), N::NegInt(b)) => a.partial_cmp(&b),
+            // Compare by value, since arithmetic can leave a `NegInt` that is not negative.
+            (N::PosInt(a), N::NegInt(b)) => Some(i128::from(a).cmp(&i128::from(b))),
+            (N::NegInt(a), N::PosInt(b)) => Some(i128::from(a).cmp(&i128::from(b))),
+            (N::Float(a), N::Float(b)) => a.partial_cmp(&b),
+            (N::PosInt(a), N::Float(b)) => cmp_int_float(i128::from(a), b),
+            (N::NegInt(a), N::Float(b)) => cmp_int_float(i128::from(a), b),
+            (N::Float(a), N::PosInt(b)) => cmp_int_float(i128::from(b), a).map(Ordering::reverse),
+            (N::Float(a), N::NegInt(b)) => cmp_int_float(i128::from(b), a).map(Ordering::reverse),
         }
     }
 }
@@ -139,15 +157,20 @@ impl Hash for N {
     where
         H: Hasher,
     {
+        // Equal numbers can be stored as different variants, so whole numbers are all hashed as
+        // `i128`. This also covers the 2 zero representations of floats, +0 and -0.
         match *self {
-            N::PosInt(n) => n.hash(h),
-            N::NegInt(n) => n.hash(h),
+            N::PosInt(n) => i128::from(n).hash(h),
+            N::NegInt(n) => i128::from(n).hash(h),
+            #[allow(
+                clippy::cast_possible_truncation,
+                clippy::cast_precision_loss,
+                clippy::float_cmp
+            )]
             N::Float(n) => {
-                if n == 0.0f64 {
-                    // There are 2 zero representations, +0 and -0, which
-                    // compare equal but have different bits. We use the +0 hash
-                    // for both so that hash(+0) == hash(-0).
-                    0.0f64.to_bits().hash(h);
+                let int = n as i128;
+                if n == int as f64 {
+                    int.hash(h);
                 } else {
                     n.to_bits().hash(h);
                 }
@@ -536,6 +559,89 @@ mod tests {
             is_u64
         );
         assert_op!(float!(-9_223_372_036_854_775_808.0), int!(i64::MIN), is_i64);
+    }
+
+    #[test]
+    fn exact_number_comparison() {
+        for (less, greater) in [
+            (int!(u64::MAX - 1), int!(u64::MAX)),
+            (int!(u64::MAX - 1), float!(18_446_744_073_709_551_616.0)),
+            (int!(u64::MAX), float!(18_446_744_073_709_551_616.0)),
+            (float!(-9_223_372_036_854_777_856.0), int!(i64::MIN)),
+            (int!(-1i64), int!(0u64)),
+            (float!(1.5), int!(2u64)),
+            (int!(2u64), float!(2.5)),
+            (float!(-2.5), int!(-2i64)),
+            (int!(-2i64), float!(-1.5)),
+            (float!(-1e300), int!(i64::MIN)),
+            (int!(u64::MAX), float!(1e300)),
+        ] {
+            assert_ne!(less, greater);
+            assert_eq!(less.partial_cmp(&greater), Some(Ordering::Less));
+            assert_eq!(greater.partial_cmp(&less), Some(Ordering::Greater));
+        }
+
+        let int = int!(1u64);
+        let nan = Number {
+            n: N::Float(f64::NAN),
+        };
+        assert_eq!(int.partial_cmp(&nan), None);
+        assert_eq!(nan.partial_cmp(&int), None);
+        assert_ne!(int, nan);
+    }
+
+    #[test]
+    fn equal_numbers_hash_equally() {
+        // Tells apart writes of the same bytes as different types, unlike `DefaultHasher`.
+        #[derive(Default)]
+        struct TypedHasher(u64);
+
+        impl Hasher for TypedHasher {
+            fn finish(&self) -> u64 {
+                self.0
+            }
+
+            fn write(&mut self, bytes: &[u8]) {
+                for byte in bytes {
+                    self.0 = self.0.wrapping_mul(31).wrapping_add(u64::from(*byte));
+                }
+            }
+
+            fn write_u64(&mut self, i: u64) {
+                self.write(b"u64");
+                self.write(&i.to_ne_bytes());
+            }
+
+            fn write_i64(&mut self, i: i64) {
+                self.write(b"i64");
+                self.write(&i.to_ne_bytes());
+            }
+        }
+
+        let hash = |number: Number| {
+            let mut hasher = TypedHasher::default();
+            number.hash(&mut hasher);
+            hasher.finish()
+        };
+
+        for (left, right) in [
+            (int!(i64::MIN), -int!(9_223_372_036_854_775_809u64)),
+            (
+                int!(9_223_372_036_854_777_856u64),
+                Number {
+                    n: N::Float(9_223_372_036_854_777_856.0),
+                },
+            ),
+            (int!(0u64), Number { n: N::Float(0.0) }),
+            (int!(0u64), Number { n: N::Float(-0.0) }),
+            (int!(-4i64) % int!(-2i64), int!(0u64)),
+            (Number { n: N::NegInt(1) }, int!(1u64)),
+        ] {
+            assert_eq!(left, right);
+            assert_eq!(left.partial_cmp(&right), Some(Ordering::Equal));
+            assert_eq!(right.partial_cmp(&left), Some(Ordering::Equal));
+            assert_eq!(hash(left), hash(right));
+        }
     }
 
     #[test]
