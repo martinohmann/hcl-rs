@@ -248,6 +248,17 @@ fn heredoc() {
 }
 
 #[test]
+fn empty_heredoc() {
+    for input in [
+        "foo = <<HEREDOC\nHEREDOC\n",
+        "foo = <<-HEREDOC\nHEREDOC\n",
+        "foo = <<HEREDOC\n\nHEREDOC\n",
+    ] {
+        assert_format(hcl::parse(input).unwrap(), input);
+    }
+}
+
+#[test]
 fn indented_heredoc() {
     let body = hcl::body!({
         content {
