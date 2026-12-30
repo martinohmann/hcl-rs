@@ -16,16 +16,16 @@ use crate::expr::{
 use crate::template::HeredocTemplate;
 use crate::{Decorate, Decorated, Formatted, Ident, RawString, SetSpan, Spanned};
 
-use hcl_primitives::ident::{is_id_continue, is_id_start};
+use hcl_primitives::ident::is_id_start;
 use std::cell::RefCell;
 use winnow::ascii::{crlf, dec_uint, line_ending, newline, space0};
 use winnow::combinator::{
-    alt, cut_err, delimited, empty, fail, not, opt, peek, preceded, repeat, separated,
+    alt, cut_err, delimited, empty, eof, fail, not, opt, peek, preceded, repeat, separated,
     separated_pair, terminated,
 };
 use winnow::error::ErrMode;
 use winnow::stream::Location;
-use winnow::token::{any, none_of, one_of, take};
+use winnow::token::{any, none_of, one_of, take, take_while};
 
 fn ws_or_sp<'i>(
     state: &RefCell<ExprParseState>,
@@ -790,15 +790,27 @@ fn heredoc<'i>(
     state: &RefCell<ExprParseState>,
 ) -> impl ModalParser<Input<'i>, (), ContextError> + '_ {
     move |input: &mut Input<'i>| {
-        let (indented, delim, line_ending) = heredoc_start(input)?;
+        let (indented, delim, start_line_ending) = heredoc_start(input)?;
 
         let (template, trailing) = (
             spanned(heredoc_template(delim)),
             terminated(
                 raw_string(space0),
-                cut_err(terminated(delim, not(one_of(is_id_continue)))).context(
-                    StrContext::Expected(StrContextValue::Description("heredoc end delimiter")),
-                ),
+                // The delimiter must be alone on its line: only horizontal
+                // spaces may follow it up to the line ending (or the end of
+                // input). The predicate is spelled out explicitly instead
+                // of using winnow's `space0`, so the accepted characters
+                // do not depend on its definition.
+                cut_err(terminated(
+                    delim,
+                    peek((
+                        take_while(0.., |c: char| matches!(c, ' ' | '\t')),
+                        alt((line_ending, eof)),
+                    )),
+                ))
+                .context(StrContext::Expected(StrContextValue::Description(
+                    "heredoc end delimiter",
+                ))),
             ),
         )
             .parse_next(input)?;
@@ -810,7 +822,7 @@ fn heredoc<'i>(
         }
 
         heredoc.set_trailing(trailing);
-        heredoc.set_crlf(line_ending == "\r\n");
+        heredoc.set_crlf(start_line_ending == "\r\n");
 
         state
             .borrow_mut()

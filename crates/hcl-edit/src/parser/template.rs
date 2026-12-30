@@ -17,10 +17,10 @@ use crate::{SetSpan, Span, Spanned};
 
 use std::borrow::Cow;
 use winnow::ascii::{line_ending, space0};
-use winnow::combinator::{alt, delimited, not, opt, preceded, repeat, separated_pair, terminated};
-use winnow::token::one_of;
-
-use hcl_primitives::ident::is_id_continue;
+use winnow::combinator::{
+    alt, delimited, eof, opt, peek, preceded, repeat, separated_pair, terminated,
+};
+use winnow::token::take_while;
 
 /// Parser for the template within the body of an `if`, `else` or `for` directive.
 ///
@@ -60,7 +60,23 @@ pub(super) fn heredoc_template<'a>(
         //
         // Handling this case via parser combinators is quite tricky and thus we'll manually add
         // the line ending to the last template element below.
-        let heredoc_end = (line_ending, space0, delim, not(one_of(is_id_continue))).take();
+        // The delimiter only ends the heredoc when it is alone on its line:
+        // after it, only spaces may follow up to the line ending (or the end
+        // of input). Lines like `A /*` or `A.b` are plain heredoc content.
+        let heredoc_end = (
+            line_ending,
+            space0,
+            delim,
+            // Only horizontal spaces may follow the delimiter. The
+            // predicate is spelled out explicitly instead of using
+            // winnow's `space0`, so the accepted characters do not depend
+            // on its definition.
+            peek((
+                take_while(0.., |c: char| matches!(c, ' ' | '\t')),
+                alt((line_ending, eof)),
+            )),
+        )
+            .take();
         let literal_end = alt(("${", "%{", heredoc_end));
         let literal = template_literal(literal_end);
 
