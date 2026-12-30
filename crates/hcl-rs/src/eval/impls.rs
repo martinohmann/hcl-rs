@@ -434,6 +434,13 @@ impl Evaluate for BinaryOp {
         let rhs = self.rhs_expr.evaluate(ctx)?;
 
         let value = match (lhs, self.operator, rhs) {
+            // `Number` cannot represent infinity or NaN, e.g. as a result of a division by zero.
+            (Number(lhs), operator @ (Plus | Minus | Mul | Div), Number(rhs))
+                if !is_finite_result(&lhs, operator, &rhs) =>
+            {
+                let kind = ErrorKind::BinaryOp(Number(lhs), operator, Number(rhs));
+                return Err(ctx.error(kind));
+            }
             (lhs, Eq, rhs) => Bool(expr::values_equal(&lhs, &rhs)),
             (lhs, NotEq, rhs) => Bool(!expr::values_equal(&lhs, &rhs)),
             (Bool(lhs), And, Bool(rhs)) => Bool(lhs && rhs),
@@ -457,6 +464,20 @@ impl Evaluate for BinaryOp {
         self.lhs_expr
             .evaluate_in_place(ctx)
             .add_errors(self.rhs_expr.evaluate_in_place(ctx))
+    }
+}
+
+fn is_finite_result(lhs: &crate::Number, operator: BinaryOperator, rhs: &crate::Number) -> bool {
+    let (Some(lhs), Some(rhs)) = (lhs.as_f64(), rhs.as_f64()) else {
+        return true;
+    };
+
+    match operator {
+        BinaryOperator::Plus => (lhs + rhs).is_finite(),
+        BinaryOperator::Minus => (lhs - rhs).is_finite(),
+        BinaryOperator::Mul => (lhs * rhs).is_finite(),
+        BinaryOperator::Div => (lhs / rhs).is_finite(),
+        _ => true,
     }
 }
 

@@ -832,3 +832,25 @@ fn interpolation_unwrapping() {
         Value::from("true"),
     );
 }
+
+#[test]
+fn eval_non_finite_result_is_an_error() {
+    use BinaryOperator::*;
+
+    for (lhs, operator, rhs) in [
+        (1.0, Div, 0.0),
+        (-1.0, Div, 0.0),
+        (0.0, Div, 0.0),
+        (1e308, Plus, 1e308),
+        (-1e308, Minus, 1e308),
+        (1e308, Mul, 10.0),
+    ] {
+        let lhs = Value::from(Number::from_f64(lhs).unwrap());
+        let rhs = Value::from(Number::from_f64(rhs).unwrap());
+
+        assert_eval_error(
+            BinaryOp::new(lhs.clone(), operator, rhs.clone()),
+            ErrorKind::BinaryOp(lhs, operator, rhs),
+        );
+    }
+}
