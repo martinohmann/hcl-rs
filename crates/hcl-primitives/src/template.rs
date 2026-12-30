@@ -1,8 +1,6 @@
 //! Primitives for the HCL template sub-language.
 
 use alloc::borrow::Cow;
-#[cfg(not(feature = "std"))]
-use alloc::string::String;
 
 /// Controls the whitespace strip behaviour for template interpolations and directives on adjacent
 /// string literals.
@@ -101,41 +99,14 @@ pub fn escape_markers(literal: &str) -> Cow<'_, str> {
         return Cow::Borrowed(literal);
     }
 
-    for (idx, window) in literal.as_bytes().windows(2).enumerate() {
+    for window in literal.as_bytes().windows(2) {
         if let b"${" | b"%{" = window {
             // Found start marker, enter slow path.
-            return Cow::Owned(escape_markers_owned(literal, idx));
+            return Cow::Owned(literal.replace("${", "$${").replace("%{", "%%{"));
         }
     }
 
     Cow::Borrowed(literal)
-}
-
-fn escape_markers_owned(literal: &str, idx: usize) -> String {
-    let (mut buf, rest) = split_buf(literal, idx);
-    let mut chars = rest.chars();
-
-    while let Some(ch) = chars.next() {
-        buf.push(ch);
-
-        if ch != '$' && ch != '%' {
-            continue;
-        }
-
-        match chars.next() {
-            Some(ch2) => {
-                if ch2 == '{' {
-                    // Escape the start marker by doubling `ch`.
-                    buf.push(ch);
-                }
-
-                buf.push(ch2);
-            }
-            None => break,
-        }
-    }
-
-    buf
 }
 
 /// Unescapes escaped interpolation sequence (`$${`) and directive control flow (`%%{`) start
@@ -156,47 +127,25 @@ pub fn unescape_markers(literal: &str) -> Cow<'_, str> {
         return Cow::Borrowed(literal);
     }
 
-    for (idx, window) in literal.as_bytes().windows(3).enumerate() {
+    for window in literal.as_bytes().windows(3) {
         if let b"$${" | b"%%{" = window {
             // Found escaped start marker, enter slow path.
-            return Cow::Owned(unescape_markers_owned(literal, idx));
+            return Cow::Owned(literal.replace("$${", "${").replace("%%{", "%{"));
         }
     }
 
     Cow::Borrowed(literal)
 }
 
-fn unescape_markers_owned(literal: &str, idx: usize) -> String {
-    let (mut buf, rest) = split_buf(literal, idx);
-    let mut chars = rest.chars();
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-    while let Some(ch) = chars.next() {
-        buf.push(ch);
-
-        if ch != '$' && ch != '%' {
-            continue;
-        }
-
-        match (chars.next(), chars.next()) {
-            (Some(ch2), Some('{')) if ch2 == ch => {
-                // Unescape by not pushing `ch2` to the output buffer.
-                buf.push('{');
-            }
-            (Some(ch2), ch3) => {
-                buf.push(ch2);
-
-                if let Some(ch) = ch3 {
-                    buf.push(ch);
-                }
-            }
-            (_, _) => break,
+    #[test]
+    fn escape_and_unescape_adjacent_markers() {
+        for (raw, escaped) in [("${a}$${b}", "$${a}$$${b}"), ("${a}$%{b}", "$${a}$%%{b}")] {
+            assert_eq!(escape_markers(raw), escaped);
+            assert_eq!(unescape_markers(escaped), raw);
         }
     }
-    buf
-}
-
-fn split_buf(s: &str, idx: usize) -> (String, &str) {
-    let mut buf = String::with_capacity(s.len());
-    buf.push_str(&s[..idx]);
-    (buf, &s[idx..])
 }
