@@ -23,6 +23,56 @@ fn array() {
 }
 
 #[test]
+fn expression_from_plain_values() {
+    let expected = Expression::Array(vec![
+        "abc".into(),
+        1.into(),
+        true.into(),
+        Expression::Null,
+        Expression::from_iter([("k", Expression::Array(vec![2.into()]))]),
+    ]);
+
+    assert_eq!(
+        serde_json::from_str::<Expression>(r#""abc""#).unwrap(),
+        Expression::from("abc"),
+    );
+    assert_eq!(
+        serde_json::from_str::<Expression>(r#"["abc", 1, true, null, {"k": [2]}]"#).unwrap(),
+        expected,
+    );
+    assert_eq!(
+        hcl::from_value::<Expression>(hcl::value!(["abc", 1, true, null, { "k" = [2] }])).unwrap(),
+        expected,
+    );
+}
+
+#[test]
+fn expression_kinds() {
+    #[derive(Deserialize, Debug, PartialEq)]
+    struct Test {
+        a: Vec<Expression>,
+    }
+
+    let input = r#"a = [x.y, f(x), x ? y : z, x + y, "${x}", [for x in xs : x], (x), x]"#;
+    let body = hcl::parse(input).unwrap();
+    let expected = Test {
+        a: vec![
+            "x.y".parse().unwrap(),
+            "f(x)".parse().unwrap(),
+            "x ? y : z".parse().unwrap(),
+            "x + y".parse().unwrap(),
+            r#""${x}""#.parse().unwrap(),
+            "[for x in xs : x]".parse().unwrap(),
+            "(x)".parse().unwrap(),
+            "x".parse().unwrap(),
+        ],
+    };
+
+    assert_eq!(hcl::from_str::<Test>(input).unwrap(), expected);
+    assert_eq!(hcl::from_body::<Test>(body).unwrap(), expected);
+}
+
+#[test]
 fn object() {
     assert_deserialize(
         r#"foo = { bar = 42, "baz" = true }"#,

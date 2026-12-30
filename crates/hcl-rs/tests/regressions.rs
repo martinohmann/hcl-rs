@@ -203,6 +203,34 @@ fn issue_131() {
     );
 }
 
+// https://github.com/martinohmann/hcl-rs/issues/233
+#[test]
+fn issue_233() {
+    #[derive(Deserialize, Debug, PartialEq)]
+    #[serde(untagged)]
+    enum Config {
+        A {
+            #[serde(deserialize_with = "Deserialize::deserialize")]
+            a: Vec<Expression>,
+        },
+    }
+
+    let input = r#"a = [x.y, "s", 1, true, null, [2], {k = 1}]"#;
+    let expected = Config::A {
+        a: vec![
+            "${x.y}".into(),
+            "s".into(),
+            1.into(),
+            true.into(),
+            Expression::Null,
+            Expression::Array(vec![2.into()]),
+            Expression::from_iter([("k", 1)]),
+        ],
+    };
+
+    assert_deserialize(input, expected);
+}
+
 // https://github.com/martinohmann/hcl-rs/issues/242
 #[test]
 fn issue_242() {
