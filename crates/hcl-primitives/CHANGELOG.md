@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/martinohmann/hcl-rs/compare/hcl-primitives-v0.2.1...hcl-primitives-v0.3.0) - 2026-12-30
+
+### Fixed
+
+- *(primitives)* [**breaking**] compare integers and floats exactly ([#615](https://github.com/martinohmann/hcl-rs/pull/615))
+- *(primitives)* handle modulo by zero and integer overflow ([#606](https://github.com/martinohmann/hcl-rs/pull/606))
+
 ## [0.2.1](https://github.com/martinohmann/hcl-rs/compare/hcl-primitives-v0.2.0...hcl-primitives-v0.2.1) - 2026-12-27
 
 ### Fixed

@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.10.4](https://github.com/martinohmann/hcl-rs/compare/hcl-edit-v0.10.3...hcl-edit-v0.10.4) - 2026-12-30
+
+### Fixed
+
+- *(hcl-edit)* only close heredoc on delimiter line ([#614](https://github.com/martinohmann/hcl-rs/pull/614))
+
 ## [0.10.3](https://github.com/martinohmann/hcl-rs/compare/hcl-edit-v0.10.2...hcl-edit-v0.10.3) - 2026-12-27
 
 ### Fixed
