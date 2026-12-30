@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.21.0](https://github.com/martinohmann/hcl-rs/compare/hcl-rs-v0.20.4...hcl-rs-v0.21.0) - 2026-12-30
+
+### Fixed
+
+- *(primitives)* [**breaking**] compare integers and floats exactly ([#615](https://github.com/martinohmann/hcl-rs/pull/615))
+- *(eval)* convert index keys to the key type of the collection ([#612](https://github.com/martinohmann/hcl-rs/pull/612))
+- *(format)* preserve empty heredocs ([#611](https://github.com/martinohmann/hcl-rs/pull/611))
+
 ## [0.20.4](https://github.com/martinohmann/hcl-rs/compare/hcl-rs-v0.20.3...hcl-rs-v0.20.4) - 2026-12-27
 
 ### Other
