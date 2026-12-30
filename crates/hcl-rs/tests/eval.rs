@@ -39,6 +39,26 @@ fn eval_binary_op() {
 }
 
 #[test]
+fn eval_large_integer_and_float_equality() {
+    assert_eval(
+        "18446744073709551615 == 18446744073709551616"
+            .parse::<Expression>()
+            .unwrap(),
+        Value::from(false),
+    );
+}
+
+#[test]
+fn eval_object_with_large_integer_and_float_keys() {
+    let value = "{18446744073709551615 = 1, 18446744073709551616 = 2}"
+        .parse::<Expression>()
+        .unwrap()
+        .evaluate(&Context::new())
+        .unwrap();
+    assert_eq!(value.as_object().unwrap().len(), 2);
+}
+
+#[test]
 fn eval_chained_comparisons() {
     use BinaryOperator::*;
 
