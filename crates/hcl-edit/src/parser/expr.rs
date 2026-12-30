@@ -798,8 +798,9 @@ fn heredoc<'i>(
                 raw_string(space0),
                 // The delimiter must be alone on its line: only horizontal
                 // spaces may follow it up to the line ending (or the end of
-                // input). Note that winnow's `space0` also matches line
-                // endings, so it cannot be used here.
+                // input). The predicate is spelled out explicitly instead
+                // of using winnow's `space0`, so the accepted characters
+                // do not depend on its definition.
                 cut_err(terminated(
                     delim,
                     peek((

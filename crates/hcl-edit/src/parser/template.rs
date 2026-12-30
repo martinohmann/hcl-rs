@@ -67,9 +67,10 @@ pub(super) fn heredoc_template<'a>(
             line_ending,
             space0,
             delim,
-            // Only horizontal spaces may follow the delimiter. Note that
-            // winnow's `space0` also matches line endings, so it cannot be
-            // used here.
+            // Only horizontal spaces may follow the delimiter. The
+            // predicate is spelled out explicitly instead of using
+            // winnow's `space0`, so the accepted characters do not depend
+            // on its definition.
             peek((
                 take_while(0.., |c: char| matches!(c, ' ' | '\t')),
                 alt((line_ending, eof)),

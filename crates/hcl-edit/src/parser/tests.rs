@@ -470,8 +470,12 @@ fn heredoc_closed_by_delimiter_line_only() {
         "x = <<A\nfoo\nA\nb = 1\n",
         // Trailing spaces after the delimiter.
         "x = <<A\nfoo\nA   \nb = 1\n",
+        // A tab after the delimiter.
+        "x = <<A\nfoo\nA\t\nb = 1\n",
         // Leading and trailing spaces with an indented heredoc.
         "x = <<-A\n  foo\n  A  \nb = 1\n",
+        // A tab after the delimiter with an indented heredoc.
+        "x = <<-A\n  foo\n  A\t\nb = 1\n",
         // Empty heredoc.
         "x = <<A\nA\nb = 1\n",
         // Several heredocs in a row.
