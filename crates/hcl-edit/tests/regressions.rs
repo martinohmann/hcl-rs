@@ -496,3 +496,16 @@ fn issue_593() {
         assert_eq!(expr.to_string(), input);
     }
 }
+
+#[test]
+fn escapes_after_nested_templates() {
+    let inputs = [
+        r#""${"${foo}"}\"bar\"\n""#,
+        r#""%{ if "${foo}" == "bar" }\"baz\"%{ endif }\\""#,
+    ];
+
+    for input in inputs {
+        let expr: Expression = input.parse().unwrap();
+        assert_eq!(expr.to_string(), input);
+    }
+}
