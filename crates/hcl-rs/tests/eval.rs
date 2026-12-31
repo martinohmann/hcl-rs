@@ -39,6 +39,14 @@ fn eval_binary_op() {
 }
 
 #[test]
+fn eval_remainder_of_negative_integers() {
+    let parse = |input: &str| input.parse::<Expression>().unwrap();
+
+    assert_eval(parse("-9223372036854775808 % -1"), Value::from(0));
+    assert_eval(parse("-5 % (-4 % -2)"), Value::from(-5));
+}
+
+#[test]
 fn eval_large_integer_and_float_equality() {
     assert_eval(
         "18446744073709551615 == 18446744073709551616"
