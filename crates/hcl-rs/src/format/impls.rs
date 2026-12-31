@@ -149,7 +149,7 @@ impl Format for Value {
             Value::Number(num) => num.format(fmt),
             Value::String(string) => {
                 if is_templated(string) {
-                    fmt.write_quoted_string(string)
+                    fmt.write_quoted_template(string)
                 } else {
                     fmt.write_quoted_string_escaped(string)
                 }
@@ -214,7 +214,7 @@ impl Format for TemplateExpr {
         W: io::Write,
     {
         match self {
-            TemplateExpr::QuotedString(string) => fmt.write_quoted_string(string),
+            TemplateExpr::QuotedString(string) => fmt.write_quoted_template(string),
             TemplateExpr::Heredoc(heredoc) => heredoc.format(fmt),
         }
     }

@@ -38,6 +38,8 @@ mod escape;
 mod impls;
 
 use self::escape::{CharEscape, ESCAPE};
+use crate::edit::expr::Expression;
+use crate::edit::template::{StringTemplate, Template};
 use crate::Result;
 use hcl_primitives::template::escape_markers;
 use std::io;
@@ -428,8 +430,15 @@ where
         self.write_bytes(s.as_bytes())
     }
 
-    /// Writes a quoted string to the writer.
-    fn write_quoted_string(&mut self, s: &str) -> Result<()> {
+    /// Writes a template as a quoted string to the writer. Only the literals outside of
+    /// interpolations and directives are escaped.
+    fn write_quoted_template(&mut self, s: &str) -> Result<()> {
+        if let Ok(template) = s.parse::<Template>() {
+            let expr = Expression::from(StringTemplate::from(template));
+            return self.write_string_fragment(&expr.to_string());
+        }
+
+        // Not a valid template, write it as is.
         self.write_bytes(b"\"")?;
         self.write_string_fragment(s)?;
         self.write_bytes(b"\"")

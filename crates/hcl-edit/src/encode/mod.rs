@@ -112,9 +112,10 @@ impl<'a> EncodeState<'a> {
     where
         F: FnOnce(&mut EncodeState) -> fmt::Result,
     {
-        self.escape = true;
+        // Restore the previous value as quoted templates can be nested.
+        let escape = std::mem::replace(&mut self.escape, true);
         let result = f(self);
-        self.escape = false;
+        self.escape = escape;
         result
     }
 

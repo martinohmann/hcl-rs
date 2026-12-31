@@ -7,7 +7,7 @@ use hcl::expr::{
 };
 use hcl::format::Formatter;
 use hcl::template::{ForDirective, IfDirective, Strip, Template};
-use hcl::Identifier;
+use hcl::{Identifier, Value};
 use indoc::indoc;
 
 #[test]
@@ -219,6 +219,32 @@ fn parenthesis() {
         Expression::Parenthesis(Box::new(Variable::unchecked("foo").into())),
         "(foo)",
     );
+}
+
+#[test]
+fn quoted_template_escapes() {
+    for input in [
+        r#"a = "say \"${name}\"""#,
+        r#"a = "C:\\${dir}\\""#,
+        r#"a = "${x}\n\t$${y}""#,
+        r#"a = "%{ if x == "y" }\"yes\"%{ else }no\n%{ endif }""#,
+        r#"a = "${~ f("\"b\"", "${c}\n") ~}\"""#,
+    ] {
+        let input = format!("{input}\n");
+        let body = hcl::parse(&input).unwrap();
+        assert_format(body, &input);
+    }
+}
+
+#[test]
+fn templated_value_escapes() {
+    assert_format(
+        Value::from("say \"${f(\"x\")}\"\n"),
+        r#""say \"${f("x")}\"\n""#,
+    );
+
+    // Not a valid template.
+    assert_format(Value::from("${foo"), r#""${foo""#);
 }
 
 #[test]
