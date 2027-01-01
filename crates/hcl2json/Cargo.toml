@@ -32,7 +32,7 @@ globset = "0.4.16"
 hcl-rs = { version = "0.21.0", path = "../hcl-rs", features = ["perf"] }
 rayon = "1.10.0"
 serde_json = { version = "1.0.140", features = ["preserve_order"] }
-walkdir = "2.5.0"
+walkdir = "3.0.0"
 
 [dev-dependencies]
 assert_cmd = { version = "2.0.17", features = ["color"] }
