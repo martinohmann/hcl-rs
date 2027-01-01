@@ -6,7 +6,7 @@ use super::repr::{decorated, prefix_decorated, spanned, suffix_decorated};
 use super::state::ExprParseState;
 use super::string::{cut_char, cut_ident, cut_tag, ident, raw_string, str_ident, string};
 use super::template::{heredoc_template, string_template};
-use super::trivia::{line_comment, sp, ws};
+use super::trivia::{carriage_return, line_comment, sp, ws};
 
 use crate::expr::{
     Array, BinaryOperator, Expression, ForCond, ForExpr, ForIntro, FuncArgs, FuncCall, FuncName,
@@ -18,7 +18,8 @@ use crate::{Decorate, Decorated, Formatted, Ident, RawString, SetSpan, Spanned};
 
 use hcl_primitives::ident::is_id_start;
 use std::cell::RefCell;
-use winnow::ascii::{crlf, dec_uint, line_ending, newline, space0};
+use std::ops::Range;
+use winnow::ascii::{dec_uint, line_ending, newline, space0};
 use winnow::combinator::{
     alt, cut_err, delimited, empty, eof, fail, not, opt, peek, preceded, repeat, separated,
     separated_pair, terminated,
@@ -636,9 +637,13 @@ fn object_items<'i>(
                     state.borrow_mut().on_expr_term(Expression::Object(object));
                     return Ok(());
                 }
-                '\r' => crlf
-                    .value(ObjectValueTerminator::Newline)
-                    .parse_next(input)?,
+                '\r' => {
+                    let cr_span = carriage_return.span().parse_next(input)?;
+                    extend_suffix(value.expr_mut(), cr_span);
+                    newline
+                        .value(ObjectValueTerminator::Newline)
+                        .parse_next(input)?
+                }
                 '\n' => newline
                     .value(ObjectValueTerminator::Newline)
                     .parse_next(input)?,
@@ -646,18 +651,11 @@ fn object_items<'i>(
                     .value(ObjectValueTerminator::Comma)
                     .parse_next(input)?,
                 '#' | '/' => {
-                    let comment_span = line_comment.span().parse_next(input)?;
-
-                    let decor = value.expr_mut().decor_mut();
-
-                    // Associate the trailing comment with the item value, updating the span if it
-                    // already has a decor suffix.
-                    let suffix_span = match decor.suffix().and_then(RawString::span) {
-                        Some(span) => span.start..comment_span.end,
-                        None => comment_span,
-                    };
-
-                    decor.set_suffix(RawString::from_span(suffix_span));
+                    // Associate the trailing comment with the item value.
+                    let comment_span = (line_comment, opt(carriage_return))
+                        .span()
+                        .parse_next(input)?;
+                    extend_suffix(value.expr_mut(), comment_span);
 
                     line_ending
                         .value(ObjectValueTerminator::Newline)
@@ -677,6 +675,16 @@ fn object_items<'i>(
             object.insert(key, value);
         }
     }
+}
+
+// Appends the input at `span` to the decor suffix of an expression.
+fn extend_suffix(expr: &mut Expression, span: Range<usize>) {
+    let decor = expr.decor_mut();
+    let suffix_span = match decor.suffix().and_then(RawString::span) {
+        Some(suffix) => suffix.start..span.end,
+        None => span,
+    };
+    decor.set_suffix(RawString::from_span(suffix_span));
 }
 
 fn object_key(input: &mut Input) -> ModalResult<ObjectKey> {

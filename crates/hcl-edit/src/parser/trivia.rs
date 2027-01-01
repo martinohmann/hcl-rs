@@ -1,7 +1,7 @@
 use super::prelude::*;
 
 use winnow::ascii::{multispace0, space0, till_line_ending};
-use winnow::combinator::{alt, delimited, fail, peek, preceded, repeat};
+use winnow::combinator::{alt, delimited, fail, peek, preceded, repeat, terminated};
 use winnow::token::{any, take_until};
 
 pub(super) fn ws(input: &mut Input) -> ModalResult<()> {
@@ -29,6 +29,12 @@ fn comment(input: &mut Input) -> ModalResult<()> {
         _ => fail,
     }
     .parse_next(input)
+}
+
+// The `\r` of a CRLF line ending. It is kept as part of the preceding decor, so that the line
+// ending survives when the body is encoded again.
+pub(super) fn carriage_return(input: &mut Input) -> ModalResult<()> {
+    terminated('\r', peek('\n')).void().parse_next(input)
 }
 
 pub(super) fn line_comment(input: &mut Input) -> ModalResult<()> {
