@@ -496,3 +496,20 @@ fn issue_593() {
         assert_eq!(expr.to_string(), input);
     }
 }
+
+#[test]
+fn crlf_line_endings_are_preserved() {
+    for input in [
+        "a = 1\r\nb = 2\r\n",
+        "a = 1 # c\r\nb {\r\n  c = 2\r\n}\r\n",
+        "b \"l\" { # c\r\n\r\n  c = 2\r\n\r\n  d {\r\n  }\r\n}\r\n",
+        "a = [\r\n  1,\r\n] // c\r\n",
+        "a = <<EOT\r\nx\r\nEOT\r\n",
+        "b { c = 1 }\r\n",
+        "o = {\r\n  a = 1\r\n  b = 2\r\n}\r\n",
+        "o = {\r\n  a = 1, # c\r\n  b: 2 // d\r\n  c = <<EOT\r\nx\r\nEOT\r\n}\r\n",
+    ] {
+        let body: hcl_edit::structure::Body = input.parse().unwrap();
+        assert_eq!(body.to_string(), input);
+    }
+}

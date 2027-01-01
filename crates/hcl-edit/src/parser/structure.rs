@@ -5,7 +5,7 @@ use super::nesting::nested;
 use super::repr::{decorated, prefix_decorated, suffix_decorated};
 use super::state::BodyParseState;
 use super::string::{cut_char, cut_str_ident, ident, raw_string, string};
-use super::trivia::{line_comment, sp, void, ws};
+use super::trivia::{carriage_return, line_comment, sp, void, ws};
 
 use crate::expr::Expression;
 use crate::structure::{Attribute, Block, BlockLabel, Body, Structure};
@@ -30,7 +30,7 @@ pub(super) fn body(input: &mut Input) -> ModalResult<Body> {
                 (
                     ws.span().map(|span| state.borrow_mut().on_ws(span)),
                     structure(&state),
-                    (sp, opt(line_comment))
+                    (sp, opt(line_comment), opt(carriage_return))
                         .span()
                         .map(|span| state.borrow_mut().on_ws(span)),
                 ),
@@ -152,7 +152,10 @@ fn block_body(input: &mut Input) -> ModalResult<Body> {
         cut_char('{'),
         alt((
             // Multiline block.
-            prefix_decorated((sp, opt(line_comment)), preceded(line_ending, body)),
+            prefix_decorated(
+                (sp, opt(line_comment), opt(carriage_return)),
+                preceded(line_ending, body),
+            ),
             // One-line block.
             (opt(decorated(sp, attribute, sp)), raw_string(sp)).map(|(attr, suffix)| {
                 let mut body = Body::new();
