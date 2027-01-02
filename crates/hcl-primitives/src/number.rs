@@ -9,7 +9,8 @@ use serde::de::Unexpected;
 
 enum CoerceResult {
     PosInt(u64, u64),
-    NegInt(i64, i64),
+    // At least one of the integers is a `NegInt`.
+    Int(i128, i128),
     Float(f64, f64),
 }
 
@@ -17,7 +18,9 @@ enum CoerceResult {
 fn coerce(a: N, b: N) -> CoerceResult {
     match (a, b) {
         (N::PosInt(a), N::PosInt(b)) => CoerceResult::PosInt(a, b),
-        (N::NegInt(a), N::NegInt(b)) => CoerceResult::NegInt(a, b),
+        (N::PosInt(a), N::NegInt(b)) => CoerceResult::Int(i128::from(a), i128::from(b)),
+        (N::NegInt(a), N::PosInt(b)) => CoerceResult::Int(i128::from(a), i128::from(b)),
+        (N::NegInt(a), N::NegInt(b)) => CoerceResult::Int(i128::from(a), i128::from(b)),
         (N::Float(a), N::Float(b)) => CoerceResult::Float(a, b),
         (a, b) => CoerceResult::Float(a.to_f64(), b.to_f64()),
     }
@@ -152,7 +155,7 @@ impl PartialOrd for N {
         match (*self, *other) {
             (N::PosInt(a), N::PosInt(b)) => a.partial_cmp(&b),
             (N::NegInt(a), N::NegInt(b)) => a.partial_cmp(&b),
-            // Compare by value, since arithmetic can leave a `NegInt` that is not negative.
+            // Compare by value instead of relying on `NegInt` being negative.
             (N::PosInt(a), N::NegInt(b)) => Some(i128::from(a).cmp(&i128::from(b))),
             (N::NegInt(a), N::PosInt(b)) => Some(i128::from(a).cmp(&i128::from(b))),
             (N::Float(a), N::Float(b)) => a.partial_cmp(&b),
@@ -226,7 +229,7 @@ impl Add for N {
     fn add(self, rhs: Self) -> Self::Output {
         match coerce(self, rhs) {
             CoerceResult::PosInt(a, b) => N::from_i128(i128::from(a) + i128::from(b)),
-            CoerceResult::NegInt(a, b) => N::from_i128(i128::from(a) + i128::from(b)),
+            CoerceResult::Int(a, b) => N::from_i128(a + b),
             CoerceResult::Float(a, b) => N::from_finite_f64(a + b),
         }
     }
@@ -238,7 +241,7 @@ impl Sub for N {
     fn sub(self, rhs: Self) -> Self::Output {
         match coerce(self, rhs) {
             CoerceResult::PosInt(a, b) => N::from_i128(i128::from(a) - i128::from(b)),
-            CoerceResult::NegInt(a, b) => N::from(a - b),
+            CoerceResult::Int(a, b) => N::from_i128(a - b),
             CoerceResult::Float(a, b) => N::from_finite_f64(a - b),
         }
     }
@@ -254,7 +257,7 @@ impl Mul for N {
                 #[allow(clippy::cast_precision_loss)]
                 None => N::Float((u128::from(a) * u128::from(b)) as f64),
             },
-            CoerceResult::NegInt(a, b) => N::from_i128(i128::from(a) * i128::from(b)),
+            CoerceResult::Int(a, b) => N::from_i128(a * b),
             CoerceResult::Float(a, b) => N::from_finite_f64(a * b),
         }
     }
@@ -276,7 +279,8 @@ impl Rem for N {
             // Modulo by zero returns the dividend, as in go-cty.
             CoerceResult::PosInt(a, 0) => N::PosInt(a),
             CoerceResult::PosInt(a, b) => N::PosInt(a % b),
-            CoerceResult::NegInt(a, b) => N::NegInt(a % b),
+            CoerceResult::Int(a, 0) => N::from_i128(a),
+            CoerceResult::Int(a, b) => N::from_i128(a % b),
             CoerceResult::Float(a, 0.0) => N::from_finite_f64(a),
             CoerceResult::Float(a, b) => N::from_finite_f64(a % b),
         }
@@ -741,5 +745,67 @@ mod tests {
         assert_op!(int!(5u64) % int!(0u64), int!(5u64), is_u64);
         assert_op!(int!(-5i64) % int!(0u64), int!(-5i64), is_i64);
         assert_op!(float!(5.5) % int!(0u64), float!(5.5), is_f64);
+    }
+
+    #[test]
+    fn mixed_sign_integer_ops_are_exact() {
+        // Not exactly representable as a float.
+        let pos = int!(9_007_199_254_740_993u64);
+        let neg = int!(-9_007_199_254_740_993i64);
+
+        assert_op!(int!(-1i64) + pos, int!(9_007_199_254_740_992u64), is_u64);
+        assert_op!(int!(1u64) + neg, int!(-9_007_199_254_740_992i64), is_i64);
+        assert_op!(pos + neg, int!(0u64), is_u64);
+        assert_op!(int!(u64::MAX) + int!(i64::MIN), int!(i64::MAX), is_u64);
+
+        assert_op!(pos - int!(-2i64), int!(9_007_199_254_740_995u64), is_u64);
+        assert_op!(neg - int!(2u64), int!(-9_007_199_254_740_995i64), is_i64);
+        assert_op!(
+            int!(u64::MAX) - int!(-1i64),
+            float!(18_446_744_073_709_551_616.0),
+            is_f64
+        );
+        assert_op!(
+            int!(i64::MIN) - int!(u64::MAX),
+            float!(-27_670_116_110_564_327_423.0),
+            is_f64
+        );
+
+        assert_op!(pos * int!(-1i64), neg, is_i64);
+        assert_op!(neg * int!(1u64), neg, is_i64);
+        assert_op!(neg * int!(0u64), int!(0u64), is_u64);
+        assert_op!(
+            int!(u64::MAX) * int!(i64::MIN),
+            float!(-1.701_411_834_604_692_3e38),
+            is_f64
+        );
+
+        assert_op!(pos % int!(-10i64), int!(3u64), is_u64);
+        assert_op!(neg % int!(10u64), int!(-3i64), is_i64);
+        assert_op!(neg % int!(0u64), neg, is_i64);
+        assert_op!(neg % pos, int!(0u64), is_u64);
+        assert_op!(neg % neg, int!(0u64), is_u64);
+    }
+
+    #[test]
+    fn rem_min_by_minus_one() {
+        assert_op!(int!(i64::MIN) % int!(-1i64), int!(0u64), is_u64);
+    }
+
+    #[test]
+    fn rem_of_negative_integers_is_not_a_negative_zero() {
+        assert_op!(int!(-4i64) % int!(-2i64), int!(0u64), is_u64);
+    }
+
+    #[test]
+    fn rem_by_zero_remainder() {
+        let zero = int!(-4i64) % int!(-2i64);
+        assert_op!(int!(-5i64) % zero, int!(-5i64), is_i64);
+    }
+
+    #[test]
+    fn sub_from_zero_remainder() {
+        let zero = int!(-4i64) % int!(-2i64);
+        assert_op!(zero - int!(i64::MIN), int!(1u64 << 63), is_u64);
     }
 }
