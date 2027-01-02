@@ -7,6 +7,8 @@ use serde::de::value::{MapAccessDeserializer, StrDeserializer, StringDeserialize
 use serde::de::{self, Expected, IntoDeserializer, Unexpected, VariantAccess};
 use serde::{forward_to_deserialize_any, Deserializer};
 
+const EXPRESSION_NAME: &str = "$hcl::Expression";
+
 impl Expression {
     #[cold]
     fn invalid_type<E>(&self, exp: &dyn Expected) -> E
@@ -195,6 +197,13 @@ impl<'de> de::Deserialize<'de> for Expression {
                 Deserialize::deserialize(deserializer)
             }
 
+            fn visit_newtype_struct<D>(self, deserializer: D) -> Result<Self::Value, D::Error>
+            where
+                D: de::Deserializer<'de>,
+            {
+                deserializer.deserialize_any(self)
+            }
+
             fn visit_unit<E>(self) -> Result<Self::Value, E> {
                 Ok(Expression::Null)
             }
@@ -218,8 +227,8 @@ impl<'de> de::Deserialize<'de> for Expression {
             {
                 let mut map = Object::with_capacity(visitor.size_hint().unwrap_or(0));
 
-                while let Some((key, value)) = visitor.next_entry()? {
-                    map.insert(key, value);
+                while let Some((key, value)) = visitor.next_entry::<Expression, _>()? {
+                    map.insert(key.into(), value);
                 }
 
                 Ok(Expression::Object(map))
@@ -265,7 +274,7 @@ impl<'de> de::Deserialize<'de> for Expression {
             "ForExpr",
         ];
 
-        deserializer.deserialize_enum("$hcl::Expression", VARIANTS, ExpressionVisitor)
+        deserializer.deserialize_newtype_struct(EXPRESSION_NAME, ExpressionVisitor)
     }
 }
 
@@ -329,17 +338,13 @@ impl<'de> de::Deserializer<'de> for Expression {
 
     fn deserialize_enum<V>(
         self,
-        name: &'static str,
+        _name: &'static str,
         _variants: &'static [&'static str],
         visitor: V,
     ) -> Result<V::Value, Self::Error>
     where
         V: de::Visitor<'de>,
     {
-        if name == "$hcl::Expression" {
-            return visitor.visit_enum(self);
-        }
-
         match self {
             Expression::String(v) => visitor.visit_enum(v.into_deserializer()),
             Expression::Object(v) => {
@@ -354,13 +359,17 @@ impl<'de> de::Deserializer<'de> for Expression {
     #[inline]
     fn deserialize_newtype_struct<V>(
         self,
-        _name: &'static str,
+        name: &'static str,
         visitor: V,
     ) -> Result<V::Value, Self::Error>
     where
         V: de::Visitor<'de>,
     {
-        visitor.visit_newtype_struct(self)
+        if name == EXPRESSION_NAME {
+            visitor.visit_enum(self)
+        } else {
+            visitor.visit_newtype_struct(self)
+        }
     }
 
     fn deserialize_bool<V>(self, visitor: V) -> Result<V::Value, Self::Error>
